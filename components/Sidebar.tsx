@@ -16,7 +16,7 @@ const menuItems: MenuItem[] = [
   { key: 'sidebar.transaction', href: '/transactions', implemented: false },
   { key: 'sidebar.dashboard', href: '/', implemented: true },
   { key: 'sidebar.consultation', href: '/ai-consult', implemented: true },
-  { key: 'sidebar.marketing', href: '/marketing', implemented: false },
+  { key: 'sidebar.marketing', href: '/marketing', implemented: true },
   { key: 'sidebar.membership', href: '/membership', implemented: false },
   { key: 'sidebar.staff', href: '/staff', implemented: false },
   { key: 'sidebar.inventory', href: '/inventory', implemented: false },
