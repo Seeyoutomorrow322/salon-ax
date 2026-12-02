@@ -286,10 +286,44 @@ export default function AiConsultPage() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
   const [maskWarning, setMaskWarning] = useState('');
+  const [customers, setCustomers] = useState([]);
+  const [customersLoading, setCustomersLoading] = useState(true);
+  const [customersError, setCustomersError] = useState('');
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [photoPath, setPhotoPath] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [saveToast, setSaveToast] = useState('');
   const fileInputRef = useRef(null);
   const previewUrlRef = useRef('');
   const generationControllerRef = useRef(null);
   const elapsedIntervalRef = useRef(null);
+  const saveToastTimeoutRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadCustomers() {
+      try {
+        const supabase = createClient();
+        const { data, error } = await supabase
+          .from('customers')
+          .select('id, name_cn, phone')
+          .order('name_cn');
+        if (error) throw new Error('Customer list query failed');
+        if (active) setCustomers(data ?? []);
+      } catch {
+        if (active) setCustomersError(t('hairDesign.customerLoadError'));
+      } finally {
+        if (active) setCustomersLoading(false);
+      }
+    }
+
+    loadCustomers();
+    return () => {
+      active = false;
+    };
+  }, [t]);
 
   useEffect(
     () => () => {
@@ -297,6 +331,9 @@ export default function AiConsultPage() {
       generationControllerRef.current?.abort();
       if (elapsedIntervalRef.current) {
         window.clearInterval(elapsedIntervalRef.current);
+      }
+      if (saveToastTimeoutRef.current) {
+        window.clearTimeout(saveToastTimeoutRef.current);
       }
     },
     [],
@@ -308,9 +345,12 @@ export default function AiConsultPage() {
     setPreviewUrl('');
     setImageFile(null);
     setGeneratedImageUrl('');
+    setPhotoPath('');
     setElapsedSeconds(0);
     setErrorMessage('');
     setMaskWarning('');
+    setSaveError('');
+    setSaveToast('');
   }
 
   function handleAuthorizationChange(event) {
@@ -345,8 +385,11 @@ export default function AiConsultPage() {
     setPreviewUrl(nextPreviewUrl);
     setImageFile(file);
     setGeneratedImageUrl('');
+    setPhotoPath('');
     setErrorMessage('');
     setMaskWarning('');
+    setSaveError('');
+    setSaveToast('');
   }
 
   function handleFileChange(event) {
@@ -364,6 +407,8 @@ export default function AiConsultPage() {
 
     setErrorMessage('');
     setMaskWarning('');
+    setSaveError('');
+    setSaveToast('');
     setGeneratedImageUrl('');
     setElapsedSeconds(0);
     setIsGenerating(true);
@@ -391,6 +436,7 @@ export default function AiConsultPage() {
       if (uploadError) {
         throw new Error(t('hairDesign.errorUpload'));
       }
+      setPhotoPath(uploadedFile.path);
 
       const { data: publicUrlData } = supabase.storage
         .from('customer-photos')
@@ -445,7 +491,7 @@ export default function AiConsultPage() {
         body: JSON.stringify({
           imageUrl: publicUrlData.publicUrl,
           prompt,
-            maskImageUrl: 'https://hdwkxlynuyunggrgvkvu.supabase.co/storage/v1/object/public/customer-photos/mask.png',
+            ...(maskImageUrl ? { maskImageUrl } : {}),
         }),
         signal: controller.signal,
       });
@@ -530,6 +576,65 @@ export default function AiConsultPage() {
     }
   }
 
+  async function saveConsultation() {
+    if (
+      !selectedCustomerId ||
+      !photoPath ||
+      !selectedStyle ||
+      !generatedImageUrl ||
+      isSaving
+    ) {
+      return;
+    }
+
+    setIsSaving(true);
+    setSaveError('');
+    setSaveToast('');
+
+    try {
+      const response = await fetch('/api/consultations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerId: selectedCustomerId,
+          photoPath,
+          chosenStyle: selectedStyle,
+          suggestions: [],
+          generatedImageUrl,
+        }),
+      });
+
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        throw new Error(t('hairDesign.errorResponse'));
+      }
+
+      if (!response.ok) {
+        throw new Error(result?.message || t('hairDesign.saveError'));
+      }
+      if (typeof result?.consultationId !== 'string' || !result.consultationId) {
+        throw new Error(t('hairDesign.errorResponse'));
+      }
+
+      setSaveToast(t('hairDesign.saveSuccess'));
+      if (saveToastTimeoutRef.current) {
+        window.clearTimeout(saveToastTimeoutRef.current);
+      }
+      saveToastTimeoutRef.current = window.setTimeout(() => {
+        setSaveToast('');
+        saveToastTimeoutRef.current = null;
+      }, 3000);
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : t('hairDesign.saveError'),
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
   return (
     <section className="max-w-3xl space-y-5">
       <header className="mb-6">
@@ -542,6 +647,39 @@ export default function AiConsultPage() {
       </header>
 
       <div className="rounded-xl border border-stone-200 bg-white p-5">
+        <div className="mb-5">
+          <label
+            htmlFor="consultation-customer"
+            className="mb-2 block text-sm font-medium text-stone-800"
+          >
+            {t('hairDesign.selectCustomer')}
+          </label>
+          <select
+            id="consultation-customer"
+            value={selectedCustomerId}
+            onChange={(event) => setSelectedCustomerId(event.target.value)}
+            disabled={customersLoading || isGenerating || isSaving}
+            className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800 focus:border-stone-500 focus:outline-none focus:ring-2 focus:ring-stone-200 disabled:bg-stone-100"
+          >
+            <option value="">
+              {customersLoading
+                ? t('hairDesign.loadingCustomers')
+                : t('hairDesign.selectCustomerPlaceholder')}
+            </option>
+            {customers.map((customer) => (
+              <option key={customer.id} value={customer.id}>
+                {customer.name_cn}
+                {customer.phone ? ` · ${customer.phone}` : ''}
+              </option>
+            ))}
+          </select>
+          {customersError ? (
+            <p className="mt-2 text-sm text-stone-600" role="alert">
+              {customersError}
+            </p>
+          ) : null}
+        </div>
+
         <label className="mb-5 flex cursor-pointer items-start gap-3 rounded-lg border border-stone-200 bg-stone-50 p-4 text-sm text-stone-700">
           <input
             type="checkbox"
@@ -665,16 +803,46 @@ export default function AiConsultPage() {
           <h2 className="mb-4 text-lg font-semibold text-stone-900">
             {t('hairDesign.result')}
           </h2>
-          <div className="rounded-lg bg-stone-50 p-3">
-            <img
-              src={generatedImageUrl}
-              alt={`${t('hairDesign.result')} - ${t(
-                HAIR_STYLES.find((style) => style.id === selectedStyle).key,
-              )}`}
-              className="mx-auto max-h-96 w-full rounded-lg object-contain"
-            />
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="relative flex min-h-64 items-center justify-center overflow-hidden rounded-lg bg-stone-100">
+              <img
+                src={previewUrl}
+                alt={t('hairDesign.photoPreview')}
+                className="max-h-96 w-full object-contain"
+              />
+              <div
+                className="absolute inset-0 bg-black/25"
+                aria-hidden="true"
+              />
+              <span className="absolute bottom-3 left-3 rounded-md bg-stone-900/80 px-3 py-1 text-sm font-medium text-white">
+                {t('hairDesign.originalImage')}
+              </span>
+            </div>
+            <div className="relative flex min-h-64 items-center justify-center overflow-hidden rounded-lg border-2 border-stone-400 bg-stone-50">
+              <img
+                src={generatedImageUrl}
+                alt={`${t('hairDesign.aiGenerated')} · ${t(
+                  HAIR_STYLES.find((style) => style.id === selectedStyle).key,
+                )}`}
+                className="max-h-96 w-full object-contain"
+              />
+              <span className="absolute bottom-3 left-3 rounded-md bg-stone-900/80 px-3 py-1 text-sm font-medium text-white">
+                {t('hairDesign.aiGenerated')} ·{' '}
+                {t(HAIR_STYLES.find((style) => style.id === selectedStyle).key)}
+              </span>
+            </div>
           </div>
           <div className="mt-4 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={saveConsultation}
+              disabled={!selectedCustomerId || !photoPath || isSaving}
+              className="rounded-lg bg-stone-900 px-4 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isSaving
+                ? t('hairDesign.savingPlan')
+                : t('hairDesign.savePlan')}
+            </button>
             <a
               href={generatedImageUrl}
               download="hairstyle-design.png"
@@ -691,7 +859,28 @@ export default function AiConsultPage() {
               {t('hairDesign.regenerate')}
             </button>
           </div>
+          {saveError ? (
+            <p
+              className="mt-4 rounded-lg border border-stone-300 bg-stone-50 p-3 text-sm text-stone-700"
+              role="alert"
+            >
+              {saveError}
+            </p>
+          ) : null}
         </section>
+      ) : null}
+
+      <p className="text-center text-xs text-stone-500">
+        {t('hairDesign.disclaimer')}
+      </p>
+
+      {saveToast ? (
+        <div
+          className="fixed bottom-4 right-4 z-50 rounded-lg border border-stone-300 bg-white px-4 py-3 text-sm text-stone-800 shadow-lg"
+          role="status"
+        >
+          {saveToast}
+        </div>
       ) : null}
     </section>
   );
