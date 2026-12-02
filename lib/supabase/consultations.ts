@@ -1,7 +1,7 @@
 import { createClient } from './server';
-import type { Consultation } from '@/types/contract';
+import type { LegacyConsultation } from '@/types/contract';
 
-export type ConsultationRow = Consultation & {
+export type ConsultationRow = LegacyConsultation & {
   id: string;
   customerId: string;
   photoRef: string | null;

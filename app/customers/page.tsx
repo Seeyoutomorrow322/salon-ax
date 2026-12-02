@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server';
-import type { Customer } from '@/types/contract';
+import type { LegacyCustomer } from '@/types/contract';
 import { CustomersPageClient } from '@/components/CustomersPageClient';
 
 export const dynamic = 'force-dynamic';
@@ -27,7 +27,7 @@ export default async function CustomersPage({
   const { data, error } = await query;
   if (error) throw new Error(error.message);
 
-  const customers: Customer[] = (data ?? []).map((row) => ({
+  const customers: LegacyCustomer[] = (data ?? []).map((row) => ({
     id: row.id,
     name_cn: row.name_cn,
     name_kr: row.name_kr,

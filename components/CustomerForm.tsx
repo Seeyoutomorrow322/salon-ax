@@ -1,11 +1,11 @@
 'use client';
 
 import { useLanguage } from '@/i18n/LanguageProvider';
-import type { Customer } from '@/types/contract';
+import type { LegacyCustomer } from '@/types/contract';
 import { saveCustomer } from '@/app/customers/actions';
 
 interface Props {
-  customer?: (Customer & { birthday: string | null }) | null;
+  customer?: LegacyCustomer | null;
   cancelHref: string;
 }
 

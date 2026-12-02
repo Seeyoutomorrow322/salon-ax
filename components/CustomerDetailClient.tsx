@@ -3,10 +3,10 @@
 import { deleteCustomer } from '@/app/customers/actions';
 import { useLanguage } from '@/i18n/LanguageProvider';
 import type { ConsultationRow } from '@/lib/supabase/consultations';
-import type { Customer } from '@/types/contract';
+import type { LegacyCustomer } from '@/types/contract';
 
 interface Props {
-  customer: Customer;
+  customer: LegacyCustomer;
   consultations: ConsultationRow[];
 }
 
