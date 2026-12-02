@@ -1,10 +1,10 @@
 'use client';
 
 import { useLanguage } from '@/i18n/LanguageProvider';
-import type { Customer } from '@/types/contract';
+import type { LegacyCustomer } from '@/types/contract';
 
 interface Props {
-  customers: Customer[];
+  customers: LegacyCustomer[];
   initialQuery: string;
 }
 

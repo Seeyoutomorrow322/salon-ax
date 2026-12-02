@@ -1,7 +1,7 @@
-import type { Appointment } from '@/types/contract';
+import type { LegacyAppointment } from '@/types/contract';
 
 export type AppointmentConflictRecord = Pick<
-  Appointment,
+  LegacyAppointment,
   'stylistId' | 'scheduledAt' | 'endsAt' | 'status'
 >;
 

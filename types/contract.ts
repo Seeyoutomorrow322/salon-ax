@@ -1,13 +1,117 @@
 /**
- * Shared data contract for Salon-AX.
- * This file is jointly maintained; changes require agreement from both
- * 经营管理 / 系统集成 and AI consultation ownership.
+ * Frozen business API/database contract. Legacy* types describe the current
+ * CRM schema until its separate migration is completed.
  */
-
-/** UUID v4 string. Number IDs are not valid in the shared data model. */
 export type UUID = string;
 
 export interface Customer {
+  id: UUID;
+  name: string;
+  phone: string | null;
+  gender: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+export interface Staff {
+  id: UUID;
+  name: string;
+  role: string;
+}
+
+export interface Service {
+  id: UUID;
+  name: string;
+  price: number;
+  duration_min: number;
+}
+
+export type AppointmentStatus = 'scheduled' | 'completed' | 'cancelled';
+
+export interface Appointment {
+  id: UUID;
+  customer_id: UUID;
+  staff_id: UUID;
+  service_id: UUID;
+  start_at: string;
+  end_at: string;
+  status: AppointmentStatus;
+}
+
+export interface Consent {
+  id: UUID;
+  customer_id: UUID;
+  photo_consent: boolean;
+  consented_at: string;
+}
+
+export interface HairstyleRecommendation {
+  style: string;
+  reason: string;
+  caution: string;
+}
+
+export type ConsultationStatus =
+  | 'pending'
+  | 'recommending'
+  | 'recommended'
+  | 'transforming'
+  | 'completed'
+  | 'failed';
+
+export interface Consultation {
+  id: UUID;
+  customer_id: UUID;
+  appointment_id: UUID | null;
+  preferences_json: Record<string, unknown>;
+  recommendations_json: HairstyleRecommendation[];
+  selected_style: string | null;
+  status: ConsultationStatus;
+  error_message: string | null;
+  request_id: string | null;
+  created_at: string;
+}
+
+export type PhotoType = 'original' | 'result';
+
+export interface Photo {
+  id: UUID;
+  customer_id: UUID;
+  consultation_id: UUID;
+  type: PhotoType;
+  storage_path: string;
+  created_at: string;
+}
+
+export interface ServiceRecord {
+  id: UUID;
+  customer_id: UUID;
+  appointment_id: UUID;
+  service_id: UUID;
+  note: string | null;
+  amount: number;
+  created_at: string;
+}
+
+export interface Payment {
+  id: UUID;
+  customer_id: UUID;
+  service_record_id: UUID;
+  amount: number;
+  method: string;
+  status: string;
+  created_at: string;
+}
+
+export interface MarketingDraft {
+  id: UUID;
+  customer_id: UUID;
+  channel: string;
+  content: string;
+  created_at: string;
+}
+
+export interface LegacyCustomer {
   id: UUID;
   name_cn: string;
   name_kr: string;
@@ -20,7 +124,7 @@ export interface Customer {
   updated_at: string;
 }
 
-export interface Appointment {
+export interface LegacyAppointment {
   id: UUID;
   customerId: UUID;
   stylistId: UUID;
@@ -32,7 +136,7 @@ export interface Appointment {
   updated_at: string;
 }
 
-export interface Visit {
+export interface LegacyVisit {
   id: UUID;
   customerId: UUID;
   appointmentId: UUID | null;
@@ -43,7 +147,7 @@ export interface Visit {
   updated_at: string;
 }
 
-export interface Transaction {
+export interface LegacyTransaction {
   id: UUID;
   customerId: UUID;
   appointmentId: UUID | null;
@@ -56,13 +160,7 @@ export interface Transaction {
   updated_at: string;
 }
 
-/**
- * Maintained by 서주영.
- * This structure is for frontend integration and read-only/shared access only;
- * the AI consultation implementation and schema fields it owns are not
- * implemented here.
- */
-export interface Consultation {
+export interface LegacyConsultationView {
   id: UUID;
   customerId: UUID;
   photoRef: string | null;
@@ -73,7 +171,7 @@ export interface Consultation {
   updated_at: string;
 }
 
-export interface GeneratedAsset {
+export interface LegacyGeneratedAsset {
   id: UUID;
   customerId: UUID;
   consultationId: UUID;

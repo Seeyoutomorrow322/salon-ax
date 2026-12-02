@@ -1,10 +1,10 @@
 'use client';
 
 import { useLanguage } from '@/i18n/LanguageProvider';
-import type { Customer } from '@/types/contract';
+import type { LegacyCustomer } from '@/types/contract';
 import { CustomerForm } from './CustomerForm';
 
-export function CustomerEditPageClient({ customer }: { customer: Customer }) {
+export function CustomerEditPageClient({ customer }: { customer: LegacyCustomer }) {
   const { t } = useLanguage();
 
   return (

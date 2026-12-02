@@ -1,17 +1,17 @@
 'use client';
 
 import { useLanguage } from '@/i18n/LanguageProvider';
-import type { Appointment } from '@/types/contract';
+import type { LegacyAppointment } from '@/types/contract';
 
 interface Props {
-  appointments: Appointment[];
+  appointments: LegacyAppointment[];
   selectedDate: string;
 }
 
 export function AppointmentsPageClient({ appointments, selectedDate }: Props) {
   const { t, lang } = useLanguage();
 
-  const statusLabel: Record<Appointment['status'], string> = {
+  const statusLabel: Record<LegacyAppointment['status'], string> = {
     pending: t('appointment.pending'),
     confirmed: t('appointment.confirmed'),
     done: t('appointment.done'),
