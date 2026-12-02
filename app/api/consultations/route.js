@@ -16,24 +16,24 @@ function isValidPhotoPath(photoPath) {
 }
 
 function parseGeneratedImageUrl(value) {
-  if (typeof value !== 'string') return null;
+  if (typeof value !== 'string') return { url: null, hostname: '' };
 
   try {
     const url = new URL(value);
+    const hostname = url.hostname;
     if (
       url.protocol !== 'https:' ||
-      !url.hostname.startsWith('dashscope-result-') ||
-      !url.hostname.endsWith('.aliyuncs.com') ||
+      !hostname.endsWith('.aliyuncs.com') ||
       url.username ||
       url.password ||
       url.port
     ) {
-      return null;
+      return { url: null, hostname };
     }
 
-    return url;
+    return { url, hostname };
   } catch {
-    return null;
+    return { url: null, hostname: '' };
   }
 }
 
@@ -76,7 +76,7 @@ export async function POST(request) {
 
   const { customerId, photoPath, chosenStyle, suggestions, generatedImageUrl } =
     body;
-  const parsedGeneratedImageUrl = parseGeneratedImageUrl(generatedImageUrl);
+  const generatedImage = parseGeneratedImageUrl(generatedImageUrl);
   if (
     typeof customerId !== 'string' ||
     !CUSTOMER_ID_PATTERN.test(customerId) ||
@@ -89,12 +89,12 @@ export async function POST(request) {
       (suggestion) =>
         typeof suggestion === 'string' && suggestion.trim().length > 0,
     ) ||
-    !parsedGeneratedImageUrl
+    !generatedImage.url
   ) {
     return Response.json(
       {
-        message: !parsedGeneratedImageUrl
-          ? '生成结果地址无效，请重新生成。'
+        message: !generatedImage.url
+          ? `生成结果地址无效（${generatedImage.hostname}），请重新生成。`
           : '请求参数无效，请检查后重试。',
       },
       { status: 400 },
@@ -111,7 +111,7 @@ export async function POST(request) {
   try {
     supabase = await createClient();
 
-    const imageResponse = await fetch(parsedGeneratedImageUrl, {
+    const imageResponse = await fetch(generatedImage.url, {
       signal: controller.signal,
       redirect: 'error',
     });
