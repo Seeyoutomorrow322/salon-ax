@@ -5,12 +5,24 @@ import { useLanguage } from '@/i18n/LanguageProvider';
 
 type Channel = 'moments' | 'xiaohongshu' | 'followup';
 
+interface MarketingCustomer {
+  id: string;
+  name_cn: string;
+  name_kr: string;
+  name_en: string;
+}
+
 interface SavedDraft {
   id: string;
+  customerId: string;
   channel: Channel;
   customerName: string;
   promotion: string;
   content: string;
+}
+
+interface Props {
+  customers: MarketingCustomer[];
 }
 
 const channelTranslationKeys = {
@@ -19,10 +31,10 @@ const channelTranslationKeys = {
   followup: 'marketing.channel.followup',
 } as const;
 
-export function MarketingPageClient() {
+export function MarketingPageClient({ customers }: Props) {
   const { lang, t } = useLanguage();
   const [channel, setChannel] = useState<Channel>('moments');
-  const [customerName, setCustomerName] = useState('');
+  const [customerId, setCustomerId] = useState('');
   const [promotion, setPromotion] = useState('');
   const [generatedCopy, setGeneratedCopy] = useState('');
   const [savedDrafts, setSavedDrafts] = useState<SavedDraft[]>([]);
@@ -30,11 +42,11 @@ export function MarketingPageClient() {
 
   function handleGenerate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!promotion.trim() || (channel === 'followup' && !customerName.trim())) return;
+    if (!customerId || !promotion.trim()) return;
 
     setGeneratedCopy('');
     setFeedback('');
-    // TODO: 调用 /api/marketing 生成文案
+    // TODO: 调用 POST /api/marketing/draft，提交 customerId、channel、promotion 并接入返回文案。
   }
 
   async function handleCopy() {
@@ -50,12 +62,22 @@ export function MarketingPageClient() {
 
   function handleSave() {
     if (!generatedCopy.trim()) return;
+    const customer = customers.find((item) => item.id === customerId);
+    if (!customer) return;
+
+    const customerName =
+      lang === 'ko'
+        ? customer.name_kr
+        : lang === 'en'
+          ? customer.name_en
+          : customer.name_cn;
 
     setSavedDrafts((drafts) => [
       {
         id: crypto.randomUUID(),
+        customerId: customer.id,
         channel,
-        customerName: customerName.trim(),
+        customerName,
         promotion: promotion.trim(),
         content: generatedCopy.trim(),
       },
@@ -100,20 +122,38 @@ export function MarketingPageClient() {
             </select>
           </label>
 
-          {channel === 'followup' && (
-            <label className="block">
-              <span className="mb-2 block text-sm font-medium text-stone-700">
-                {t('marketing.customer')}
+          <label className="block">
+            <span className="mb-2 block text-sm font-medium text-stone-700">
+              {t('marketing.customer')}
+            </span>
+            <select
+              value={customerId}
+              onChange={(event) => setCustomerId(event.target.value)}
+              required
+              className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900 outline-none focus:border-stone-500 focus:ring-2 focus:ring-stone-200"
+            >
+              <option value="">{t('marketing.customerPlaceholder')}</option>
+              {customers.map((customer) => {
+                const name =
+                  lang === 'ko'
+                    ? customer.name_kr
+                    : lang === 'en'
+                      ? customer.name_en
+                      : customer.name_cn;
+
+                return (
+                  <option key={customer.id} value={customer.id}>
+                    {name}
+                  </option>
+                );
+              })}
+            </select>
+            {customers.length === 0 && (
+              <span className="mt-2 block text-xs text-stone-500">
+                {t('marketing.noCustomers')}
               </span>
-              <input
-                value={customerName}
-                onChange={(event) => setCustomerName(event.target.value)}
-                placeholder={t('marketing.customerPlaceholder')}
-                required
-                className="w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm outline-none placeholder:text-stone-400 focus:border-stone-500 focus:ring-2 focus:ring-stone-200"
-              />
-            </label>
-          )}
+            )}
+          </label>
 
           <label className="block">
             <span className="mb-2 block text-sm font-medium text-stone-700">
@@ -135,6 +175,7 @@ export function MarketingPageClient() {
 
           <button
             type="submit"
+            disabled={customers.length === 0}
             className="w-full rounded-lg bg-stone-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-stone-700 focus:outline-none focus:ring-2 focus:ring-stone-500 focus:ring-offset-2"
           >
             {t('marketing.generate')}
