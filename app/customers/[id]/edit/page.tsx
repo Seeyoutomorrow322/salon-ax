@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import type { LegacyCustomer } from '@/types/contract';
+import type { Customer } from '@/types/contract';
 import { CustomerEditPageClient } from '@/components/CustomerEditPageClient';
 
 export const dynamic = 'force-dynamic';
@@ -21,7 +21,7 @@ export default async function EditCustomerPage({
   if (error) throw new Error(error.message);
   if (!data) notFound();
 
-  const customer: LegacyCustomer = {
+  const customer: Customer = {
     id: data.id,
     name_cn: data.name_cn,
     name_kr: data.name_kr,

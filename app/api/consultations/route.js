@@ -140,9 +140,8 @@ export async function POST(request) {
         customer_id: customerId,
         photo_ref: photoPath,
         chosen_style: chosenStyle.trim(),
-        selected_style: chosenStyle.trim(),
         suggestions,
-        status: 'completed',
+        status: 'saved',
       })
       .select('id')
       .single();
@@ -164,25 +163,6 @@ export async function POST(request) {
     if (assetError) {
       failureMessage = '生成图片记录保存失败，请稍后重试。';
       throw new Error('Generated asset insert failed');
-    }
-
-    const { error: photosError } = await supabase.from('photos').insert([
-      {
-        customer_id: customerId,
-        consultation_id: consultationId,
-        type: 'original',
-        storage_path: photoPath,
-      },
-      {
-        customer_id: customerId,
-        consultation_id: consultationId,
-        type: 'result',
-        storage_path: storagePath,
-      },
-    ]);
-    if (photosError) {
-      failureMessage = '咨询照片记录保存失败，请稍后重试。';
-      throw new Error('Consultation photos insert failed');
     }
 
     return Response.json({ consultationId });

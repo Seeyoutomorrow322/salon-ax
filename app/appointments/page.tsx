@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { AppointmentsPageClient } from '@/components/AppointmentsPageClient';
-import type { LegacyAppointment } from '@/types/contract';
+import type { Appointment } from '@/types/contract';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +29,7 @@ export default async function AppointmentsPage({
 
   if (error) throw new Error(error.message);
 
-  const appointments: LegacyAppointment[] = (data ?? []).map((row) => ({
+  const appointments: Appointment[] = (data ?? []).map((row) => ({
     id: row.id,
     customerId: row.customer_id,
     stylistId: row.stylist_id,
