@@ -33,7 +33,7 @@ export async function getCompletedConsultationCount(): Promise<number> {
   const { count, error } = await supabase
     .from('consultations')
     .select('id', { count: 'exact', head: true })
-    .in('status', ['done', 'completed']);
+    .in('status', ['done', 'completed', 'saved']);
 
   if (error) {
     if (error.code === '42P01') return 0;

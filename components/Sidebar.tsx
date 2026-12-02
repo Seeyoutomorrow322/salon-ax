@@ -12,8 +12,8 @@ interface MenuItem {
 const menuItems: MenuItem[] = [
   { key: 'sidebar.customer', href: '/customers', implemented: true },
   { key: 'sidebar.appointment', href: '/appointments', implemented: true },
-  { key: 'sidebar.visit', href: '/visits', implemented: false },
-  { key: 'sidebar.transaction', href: '/transactions', implemented: false },
+  { key: 'sidebar.visit', href: '/visits', implemented: true },
+  { key: 'sidebar.transaction', href: '/transactions', implemented: true },
   { key: 'sidebar.dashboard', href: '/', implemented: true },
   { key: 'sidebar.consultation', href: '/ai-consult', implemented: true },
   { key: 'sidebar.marketing', href: '/marketing', implemented: false },

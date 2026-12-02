@@ -32,6 +32,12 @@ export function AppointmentForm({
         {t('appointment.new')}
       </h1>
       <form action={createAppointment} className="grid max-w-2xl grid-cols-1 gap-5 md:grid-cols-2">
+        <input
+          name="stylistId"
+          type="hidden"
+          value="00000000-0000-0000-0000-000000000001"
+        />
+
         <label className="flex flex-col gap-1.5 text-sm text-stone-700">
           {t('appointment.customer')}
           <select
@@ -50,17 +56,6 @@ export function AppointmentForm({
               </option>
             ))}
           </select>
-        </label>
-
-        <label className="flex flex-col gap-1.5 text-sm text-stone-700">
-          {t('appointment.stylist')}
-          <input
-            name="stylistId"
-            type="text"
-            required
-            placeholder="UUID"
-            className="rounded-lg border border-stone-300 bg-white px-3 py-2.5"
-          />
         </label>
 
         <label className="flex flex-col gap-1.5 text-sm text-stone-700">

@@ -145,7 +145,7 @@ function findLargestHairComponent(mask, width, height) {
   for (const index of largestIndexes) largestMask[index] = 1;
   return largestMask;
 }
-
+    
 async function autoGenerateHairMask(imageFile) {
   let imageBitmap;
   try {
@@ -162,6 +162,7 @@ async function autoGenerateHairMask(imageFile) {
       1,
       Math.round((imageBitmap.height * sampleWidth) / imageBitmap.width),
     );
+    console.log('[mask] 采样尺寸', sampleWidth, sampleHeight, '原图', imageBitmap.width, imageBitmap.height);
     const sampleCanvas = document.createElement('canvas');
     sampleCanvas.width = sampleWidth;
     sampleCanvas.height = sampleHeight;
@@ -187,17 +188,23 @@ async function autoGenerateHairMask(imageFile) {
       const green = imageData.data[pixelOffset + 1];
       const blue = imageData.data[pixelOffset + 2];
       const luminance = 0.299 * red + 0.587 * green + 0.114 * blue;
-      if (luminance < 100) darkPixels[index] = 1;
+      if (luminance < 60) darkPixels[index] = 1;
     }
-
-    let processedMask = findLargestHairComponent(
+    // 先腐蚀 1 次，断开头发与衣服、暗背景之间的细连接
+    const erodedDarkPixels = applyMorphology(
       darkPixels,
+      sampleWidth,
+      sampleHeight,
+      false,
+    );
+        let processedMask = findLargestHairComponent(
+      erodedDarkPixels,        // ← 把 darkPixels 改成这个
       sampleWidth,
       sampleHeight,
     );
     if (!processedMask) return null;
-
-    for (let iteration = 0; iteration < 3; iteration += 1) {
+        console.log('[mask] 找到候选块，面积', ((processedMask.reduce((a, b) => a + b, 0) / pixelCount) * 100).toFixed(1) + '%');
+    for (let iteration = 0; iteration < 8; iteration += 1) {
       processedMask = applyMorphology(
         processedMask,
         sampleWidth,
@@ -205,7 +212,7 @@ async function autoGenerateHairMask(imageFile) {
         true,
       );
     }
-    for (let iteration = 0; iteration < 2; iteration += 1) {
+    for (let iteration = 0; iteration < 7; iteration += 1) {
       processedMask = applyMorphology(
         processedMask,
         sampleWidth,
@@ -476,11 +483,12 @@ export default function AiConsultPage() {
             }
           }
         }
-      } catch {
+      }catch (error) {
+        console.error('[mask] 自动识别抛异常:', error);
         console.warn('自动识别头发区域失败，本次未限制编辑范围');
         setMaskWarning('自动识别头发区域失败，本次未限制编辑范围');
       }
-
+      
       const selectedStyleConfig = HAIR_STYLES.find(
         (style) => style.id === selectedStyle,
       );

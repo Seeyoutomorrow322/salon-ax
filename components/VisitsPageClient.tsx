@@ -1,0 +1,188 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import type { FormEvent } from 'react';
+import { createVisit } from '@/app/visits/actions';
+import { useLanguage } from '@/i18n/LanguageProvider';
+
+interface CustomerOption {
+  id: string;
+  name_cn: string;
+  name_kr: string;
+  name_en: string;
+}
+
+interface VisitRecord {
+  id: string;
+  customerId: string;
+  customerName: string;
+  visitedAt: string;
+  serviceSummary: string | null;
+  notes: string | null;
+}
+
+interface Props {
+  visits: VisitRecord[];
+  customers: CustomerOption[];
+}
+
+export function VisitsPageClient({ visits, customers }: Props) {
+  const { lang, t } = useLanguage();
+  const [isPending, startTransition] = useTransition();
+  const [errorMessage, setErrorMessage] = useState('');
+  const dateLocale = { zh: 'zh-CN', ko: 'ko-KR', en: 'en-US' }[lang];
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    setErrorMessage('');
+
+    startTransition(async () => {
+      try {
+        const result = await createVisit(formData);
+        if ('error' in result) {
+          setErrorMessage(t('visits.saveError'));
+          return;
+        }
+        form.reset();
+      } catch {
+        setErrorMessage(t('visits.saveError'));
+      }
+    });
+  }
+
+  return (
+    <section>
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold text-stone-900">
+          {t('visits.title')}
+        </h1>
+      </div>
+
+      {visits.length === 0 ? (
+        <div className="mb-6 rounded-xl border border-dashed border-stone-300 bg-white py-16 text-center text-sm text-stone-500">
+          {t('visits.empty')}
+        </div>
+      ) : (
+        <div className="mb-6 overflow-hidden rounded-xl border border-stone-200 bg-white">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-stone-200 bg-stone-50 text-stone-500">
+              <tr>
+                <th className="px-4 py-3">{t('visits.date')}</th>
+                <th className="px-4 py-3">{t('visits.customer')}</th>
+                <th className="px-4 py-3">{t('visits.service')}</th>
+                <th className="px-4 py-3">{t('visits.notes')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visits.map((visit) => (
+                <tr
+                  key={visit.id}
+                  className="border-b border-stone-100 last:border-0 hover:bg-stone-50"
+                >
+                  <td className="whitespace-nowrap px-4 py-3 text-stone-600">
+                    {new Date(visit.visitedAt).toLocaleDateString(dateLocale)}
+                  </td>
+                  <td className="px-4 py-3 font-medium text-stone-900">
+                    {visit.customerName}
+                  </td>
+                  <td className="px-4 py-3 text-stone-700">
+                    {visit.serviceSummary || '-'}
+                  </td>
+                  <td className="px-4 py-3 text-stone-600">
+                    {visit.notes || '-'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <section className="rounded-xl border border-stone-200 bg-white p-5">
+        <h2 className="mb-5 text-lg font-semibold text-stone-900">
+          {t('visits.add')}
+        </h2>
+        <form onSubmit={handleSubmit} className="max-w-2xl space-y-4">
+          <div>
+            <label
+              htmlFor="visit-customer"
+              className="mb-1.5 block text-sm font-medium text-stone-700"
+            >
+              {t('visits.customer')}
+            </label>
+            <select
+              id="visit-customer"
+              name="customer_id"
+              required
+              disabled={isPending || customers.length === 0}
+              defaultValue=""
+              className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-800 outline-none focus:border-stone-500 disabled:bg-stone-100"
+            >
+              <option value="" disabled>
+                {t('visits.selectCustomer')}
+              </option>
+              {customers.map((customer) => {
+                const customerName =
+                  customer.name_cn?.trim() ||
+                  customer.name_kr?.trim() ||
+                  customer.name_en?.trim() ||
+                  '-';
+                return (
+                  <option key={customer.id} value={customer.id}>
+                    {customerName}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="visit-service"
+              className="mb-1.5 block text-sm font-medium text-stone-700"
+            >
+              {t('visits.service')}
+            </label>
+            <input
+              id="visit-service"
+              name="service_summary"
+              required
+              className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-800 outline-none focus:border-stone-500"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="visit-notes"
+              className="mb-1.5 block text-sm font-medium text-stone-700"
+            >
+              {t('visits.notes')}
+            </label>
+            <textarea
+              id="visit-notes"
+              name="notes"
+              rows={3}
+              className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-800 outline-none focus:border-stone-500"
+            />
+          </div>
+
+          {errorMessage ? (
+            <p className="text-sm text-red-700" role="alert">
+              {errorMessage}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={isPending || customers.length === 0}
+            className="rounded-lg bg-stone-900 px-4 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isPending ? t('visits.saving') : t('visits.save')}
+          </button>
+        </form>
+      </section>
+    </section>
+  );
+}
