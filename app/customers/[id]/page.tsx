@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { getConsultationsByCustomer } from '@/lib/supabase/consultations';
+import { getCustomerAggregate } from '@/lib/supabase/consultations';
 import type { LegacyCustomer } from '@/types/contract';
 import { CustomerDetailClient } from '@/components/CustomerDetailClient';
 
@@ -34,7 +34,7 @@ export default async function CustomerDetailPage({
     created_at: data.created_at,
     updated_at: data.updated_at,
   };
-  const consultations = await getConsultationsByCustomer(id);
+  const aggregate = await getCustomerAggregate(id);
 
-  return <CustomerDetailClient customer={customer} consultations={consultations} />;
+  return <CustomerDetailClient customer={customer} aggregate={aggregate} />;
 }

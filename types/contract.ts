@@ -1,9 +1,7 @@
 /**
- * Frozen cross-module contract for Salon-AX.
- * The Legacy* interfaces below adapt the current CRM schema until its migration
- * to the frozen model is complete.
+ * Frozen business API/database contract. Legacy* types describe the current
+ * CRM schema until its separate migration is completed.
  */
-
 export type UUID = string;
 
 export interface Customer {
@@ -50,6 +48,7 @@ export interface Consent {
 export interface HairstyleRecommendation {
   style: string;
   reason: string;
+  caution: string;
 }
 
 export type ConsultationStatus =
@@ -112,12 +111,6 @@ export interface MarketingDraft {
   created_at: string;
 }
 
-export type LegacyAppointmentStatus =
-  | 'pending'
-  | 'confirmed'
-  | 'done'
-  | 'cancelled';
-
 export interface LegacyCustomer {
   id: UUID;
   name_cn: string;
@@ -137,7 +130,7 @@ export interface LegacyAppointment {
   stylistId: UUID;
   scheduledAt: string;
   endsAt: string;
-  status: LegacyAppointmentStatus;
+  status: 'pending' | 'confirmed' | 'done' | 'cancelled';
   notes: string | null;
   created_at: string;
   updated_at: string;
@@ -167,7 +160,9 @@ export interface LegacyTransaction {
   updated_at: string;
 }
 
-export interface LegacyConsultation {
+export interface LegacyConsultationView {
+  id: UUID;
+  customerId: UUID;
   photoRef: string | null;
   chosenStyle: string | null;
   suggestions: string[];
@@ -176,7 +171,7 @@ export interface LegacyConsultation {
   updated_at: string;
 }
 
-export interface GeneratedAsset {
+export interface LegacyGeneratedAsset {
   id: UUID;
   customerId: UUID;
   consultationId: UUID;

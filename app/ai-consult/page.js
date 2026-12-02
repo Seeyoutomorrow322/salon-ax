@@ -2,33 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useLanguage } from '@/i18n/LanguageProvider';
+import { getHairDesignCopy } from '@/i18n/hairDesign';
 import { createClient } from '@/lib/supabase/client';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const ALLOWED_FILE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const POLL_INTERVAL_MS = 3_000;
-const MAX_POLL_ATTEMPTS = 40;
-const POLL_TIMEOUT_MS = POLL_INTERVAL_MS * MAX_POLL_ATTEMPTS;
-const HAIR_STYLES = [
-  {
-    id: 'waves',
-    key: 'hairDesign.styleWaves',
-    prompt:
-      'long voluminous hair with large soft waves, the waves starting around the jawline and flowing down to the shoulders or below',
-  },
-  {
-    id: 'japanese-short',
-    key: 'hairDesign.styleJapaneseShort',
-    prompt:
-      'a short Japanese-style bob ending above the jawline, light airy texture with soft bangs',
-  },
-  {
-    id: 'french-curls',
-    key: 'hairDesign.styleFrenchCurls',
-    prompt:
-      'shoulder-length hair with loose natural French curls and a soft airy finish',
-  },
-];
+const TRANSFORM_TIMEOUT_MS = 130_000;
 
 function applyMorphology(mask, width, height, dilate) {
   const result = new Uint8Array(mask.length);
@@ -261,36 +240,31 @@ async function autoGenerateHairMask(imageFile) {
   }
 }
 
-function waitForNextPoll(signal) {
-  return new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(() => {
-      signal.removeEventListener('abort', handleAbort);
-      resolve();
-    }, POLL_INTERVAL_MS);
-    const handleAbort = () => {
-      window.clearTimeout(timeout);
-      reject(new DOMException('Aborted', 'AbortError'));
-    };
-    signal.addEventListener('abort', handleAbort, { once: true });
-  });
-}
-
 export default function AiConsultPage() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const aiText = (key) => getHairDesignCopy(lang, key);
   const [authorized, setAuthorized] = useState(false);
   const [selectedStyle, setSelectedStyle] = useState(null);
+  const [preferences, setPreferences] = useState('');
+  const [recommendations, setRecommendations] = useState([]);
+  const [isRecommending, setIsRecommending] = useState(false);
   const [imageFile, setImageFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [generatedImageUrl, setGeneratedImageUrl] = useState('');
+  const [originalImagePath, setOriginalImagePath] = useState('');
+  const [generatedImagePath, setGeneratedImagePath] = useState('');
+  const [consultationId, setConsultationId] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isSaved, setIsSaved] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
+  const [errorStage, setErrorStage] = useState('');
+  const [requestId, setRequestId] = useState('');
   const [maskWarning, setMaskWarning] = useState('');
   const [customers, setCustomers] = useState([]);
   const [customersLoading, setCustomersLoading] = useState(true);
   const [customersError, setCustomersError] = useState('');
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
-  const [photoPath, setPhotoPath] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [saveToast, setSaveToast] = useState('');
@@ -344,10 +318,17 @@ export default function AiConsultPage() {
     previewUrlRef.current = '';
     setPreviewUrl('');
     setImageFile(null);
+    setRecommendations([]);
+    setSelectedStyle(null);
     setGeneratedImageUrl('');
-    setPhotoPath('');
+    setOriginalImagePath('');
+    setGeneratedImagePath('');
+    setConsultationId('');
+    setIsSaved(false);
     setElapsedSeconds(0);
     setErrorMessage('');
+    setErrorStage('');
+    setRequestId('');
     setMaskWarning('');
     setSaveError('');
     setSaveToast('');
@@ -384,9 +365,16 @@ export default function AiConsultPage() {
     previewUrlRef.current = nextPreviewUrl;
     setPreviewUrl(nextPreviewUrl);
     setImageFile(file);
+    setRecommendations([]);
+    setSelectedStyle(null);
     setGeneratedImageUrl('');
-    setPhotoPath('');
+    setOriginalImagePath('');
+    setGeneratedImagePath('');
+    setConsultationId('');
+    setIsSaved(false);
     setErrorMessage('');
+    setErrorStage('');
+    setRequestId('');
     setMaskWarning('');
     setSaveError('');
     setSaveToast('');
@@ -402,112 +390,105 @@ export default function AiConsultPage() {
     handleFile(event.dataTransfer.files?.[0]);
   }
 
-  async function generate() {
-    if (!authorized || !imageFile || !selectedStyle || isGenerating) return;
+  async function getRecommendations() {
+    if (
+      !authorized ||
+      !selectedCustomerId ||
+      !imageFile ||
+      !preferences.trim() ||
+      isRecommending
+    ) {
+      return;
+    }
 
     setErrorMessage('');
+    setErrorStage('');
+    setRequestId('');
+    setRecommendations([]);
+    setSelectedStyle(null);
+    setGeneratedImageUrl('');
+    setIsSaved(false);
+    setIsRecommending(true);
+
+    try {
+      const response = await fetch('/api/ai/recommend', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ preferences: preferences.trim() }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !Array.isArray(result?.recommendations)) {
+        setRequestId(result?.requestId || '');
+        throw new Error(
+          result?.errorMessage || result?.message || t('hairDesign.errorGenerate'),
+        );
+      }
+
+      setRecommendations(result.recommendations);
+      setRequestId(result.requestId || '');
+      setIsSaved(false);
+    } catch (error) {
+      setErrorStage('recommend');
+      setErrorMessage(
+        error instanceof Error ? error.message : t('hairDesign.errorGenerate'),
+      );
+    } finally {
+      setIsRecommending(false);
+    }
+  }
+
+  async function generate() {
+    if (
+      !authorized ||
+      !imageFile ||
+      !selectedCustomerId ||
+      !selectedStyle ||
+      isGenerating
+    ) {
+      return;
+    }
+
+    setErrorMessage('');
+    setErrorStage('');
+    setRequestId('');
     setMaskWarning('');
     setSaveError('');
     setSaveToast('');
     setGeneratedImageUrl('');
+    setIsSaved(false);
     setElapsedSeconds(0);
     setIsGenerating(true);
+    const nextConsultationId = crypto.randomUUID();
+    setConsultationId(nextConsultationId);
     const controller = new AbortController();
     generationControllerRef.current = controller;
     let timeout;
     let timedOut = false;
 
     try {
-      const extensionByType = {
-        'image/jpeg': 'jpg',
-        'image/png': 'png',
-        'image/webp': 'webp',
-      };
-      const randomSuffix = crypto.randomUUID().replaceAll('-', '');
-      const fileName = `${Date.now()}-${randomSuffix}.${extensionByType[imageFile.type]}`;
-      const supabase = createClient();
-      const { data: uploadedFile, error: uploadError } = await supabase.storage
-        .from('customer-photos')
-        .upload(fileName, imageFile, {
-          contentType: imageFile.type,
-          upsert: false,
-        });
-
-      if (uploadError) {
-        throw new Error(t('hairDesign.errorUpload'));
-      }
-      setPhotoPath(uploadedFile.path);
-
-      const { data: publicUrlData } = supabase.storage
-        .from('customer-photos')
-        .getPublicUrl(uploadedFile.path);
-      if (!publicUrlData?.publicUrl) {
-        throw new Error(t('hairDesign.errorUpload'));
+      const selectedRecommendation = recommendations.find(
+        (recommendation) => recommendation.style === selectedStyle,
+      );
+      if (!selectedRecommendation) {
+        throw new Error(t('hairDesign.errorResponse'));
       }
 
-      let maskImageUrl;
-      try {
-        const maskBlob = await autoGenerateHairMask(imageFile);
-        if (!maskBlob) {
-          console.warn('自动识别头发区域失败，本次未限制编辑范围');
-          setMaskWarning('自动识别头发区域失败，本次未限制编辑范围');
-        } else {
-          const maskFileName = `mask-${Date.now()}.png`;
-          const { data: uploadedMask, error: maskUploadError } =
-            await supabase.storage
-              .from('customer-photos')
-              .upload(maskFileName, maskBlob, {
-                contentType: 'image/png',
-                upsert: false,
-              });
-
-          if (maskUploadError || !uploadedMask?.path) {
-            console.warn('自动识别头发区域失败，本次未限制编辑范围');
-            setMaskWarning('自动识别头发区域失败，本次未限制编辑范围');
-          } else {
-            const { data: maskPublicUrlData } = supabase.storage
-              .from('customer-photos')
-              .getPublicUrl(uploadedMask.path);
-            if (maskPublicUrlData?.publicUrl) {
-              maskImageUrl = maskPublicUrlData.publicUrl;
-            } else {
-              console.warn('自动识别头发区域失败，本次未限制编辑范围');
-              setMaskWarning('自动识别头发区域失败，本次未限制编辑范围');
-            }
-          }
-        }
-      } catch {
-        console.warn('自动识别头发区域失败，本次未限制编辑范围');
+      const maskBlob = await autoGenerateHairMask(imageFile);
+      if (!maskBlob) {
         setMaskWarning('自动识别头发区域失败，本次未限制编辑范围');
       }
 
-      const selectedStyleConfig = HAIR_STYLES.find(
-        (style) => style.id === selectedStyle,
+      const formData = new FormData();
+      formData.append('consultationId', nextConsultationId);
+      formData.append('customerId', selectedCustomerId);
+      formData.append('photoConsent', 'true');
+      formData.append('photo', imageFile);
+      formData.append(
+        'stylePrompt',
+        `Replace only the hair with ${selectedRecommendation.style}. Preserve the person's face, identity, pose, clothing, background, and lighting.`,
       );
-           const prompt = `Replace only the hair with ${selectedStyleConfig.prompt}. Everything else in the photo stays exactly as it is.`;
-      const response = await fetch('/api/hairstyle', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          imageUrl: publicUrlData.publicUrl,
-          prompt,
-            ...(maskImageUrl ? { maskImageUrl } : {}),
-        }),
-        signal: controller.signal,
-      });
-
-      let submission;
-      try {
-        submission = await response.json();
-      } catch {
-        throw new Error(t('hairDesign.errorResponse'));
-      }
-
-      if (!response.ok) {
-        throw new Error(submission?.message || t('hairDesign.errorGenerate'));
-      }
-      if (typeof submission?.taskId !== 'string' || !submission.taskId) {
-        throw new Error(t('hairDesign.errorResponse'));
+      if (maskBlob) {
+        formData.append('mask', new File([maskBlob], 'hair-mask.png', { type: 'image/png' }));
       }
 
       const startedAt = Date.now();
@@ -517,43 +498,32 @@ export default function AiConsultPage() {
       timeout = window.setTimeout(() => {
         timedOut = true;
         controller.abort();
-      }, POLL_TIMEOUT_MS);
+      }, TRANSFORM_TIMEOUT_MS);
 
-      for (let attempt = 0; attempt < MAX_POLL_ATTEMPTS; attempt += 1) {
-        await waitForNextPoll(controller.signal);
-        const pollResponse = await fetch(
-          `/api/hairstyle/${encodeURIComponent(submission.taskId)}`,
-          { signal: controller.signal, cache: 'no-store' },
+      const response = await fetch('/api/ai/transform', {
+        method: 'POST',
+        body: formData,
+        signal: controller.signal,
+      });
+      const result = await response.json().catch(() => null);
+      setRequestId(result?.requestId || '');
+      if (
+        !response.ok ||
+        result?.status !== 'success' ||
+        typeof result?.resultUrl !== 'string' ||
+        typeof result?.originalImagePath !== 'string' ||
+        typeof result?.resultImagePath !== 'string'
+      ) {
+        throw new Error(
+          result?.errorMessage || result?.message || t('hairDesign.errorGenerate'),
         );
-        let task;
-        try {
-          task = await pollResponse.json();
-        } catch {
-          throw new Error(t('hairDesign.errorResponse'));
-        }
-
-        if (!pollResponse.ok) {
-          throw new Error(task?.message || t('hairDesign.errorNetwork'));
-        }
-        if (task?.status === 'SUCCEEDED') {
-          if (typeof task.imageUrl !== 'string' || !task.imageUrl) {
-            throw new Error(t('hairDesign.errorResponse'));
-          }
-          setGeneratedImageUrl(task.imageUrl);
-          break;
-        }
-        if (task?.status === 'FAILED') {
-          throw new Error(task.error || t('hairDesign.errorGenerate'));
-        }
-        if (!['PENDING', 'RUNNING'].includes(task?.status)) {
-          throw new Error(t('hairDesign.errorResponse'));
-        }
-
-        if (attempt === MAX_POLL_ATTEMPTS - 1) {
-          throw new Error(t('hairDesign.errorTimeout'));
-        }
       }
+
+      setGeneratedImageUrl(result.resultUrl);
+      setOriginalImagePath(result.originalImagePath);
+      setGeneratedImagePath(result.resultImagePath);
     } catch (error) {
+      setErrorStage('transform');
       if (timedOut) {
         setErrorMessage(t('hairDesign.errorTimeout'));
       } else if (!controller.signal.aborted) {
@@ -579,7 +549,9 @@ export default function AiConsultPage() {
   async function saveConsultation() {
     if (
       !selectedCustomerId ||
-      !photoPath ||
+      !consultationId ||
+      !originalImagePath ||
+      !generatedImagePath ||
       !selectedStyle ||
       !generatedImageUrl ||
       isSaving
@@ -596,29 +568,23 @@ export default function AiConsultPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          consultationId,
           customerId: selectedCustomerId,
-          photoPath,
+          originalPhotoPath: originalImagePath,
+          generatedImagePath,
           chosenStyle: selectedStyle,
-          suggestions: [],
-          generatedImageUrl,
+          recommendations,
+          preferences: { request: preferences.trim() },
+          requestId,
         }),
       });
-
-      let result;
-      try {
-        result = await response.json();
-      } catch {
-        throw new Error(t('hairDesign.errorResponse'));
-      }
-
-      if (!response.ok) {
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.status !== 'success') {
         throw new Error(result?.message || t('hairDesign.saveError'));
-      }
-      if (typeof result?.consultationId !== 'string' || !result.consultationId) {
-        throw new Error(t('hairDesign.errorResponse'));
       }
 
       setSaveToast(t('hairDesign.saveSuccess'));
+      setIsSaved(true);
       if (saveToastTimeoutRef.current) {
         window.clearTimeout(saveToastTimeoutRef.current);
       }
@@ -657,8 +623,17 @@ export default function AiConsultPage() {
           <select
             id="consultation-customer"
             value={selectedCustomerId}
-            onChange={(event) => setSelectedCustomerId(event.target.value)}
-            disabled={customersLoading || isGenerating || isSaving}
+            onChange={(event) => {
+              setSelectedCustomerId(event.target.value);
+              setRecommendations([]);
+              setSelectedStyle(null);
+              setGeneratedImageUrl('');
+              setOriginalImagePath('');
+              setGeneratedImagePath('');
+              setConsultationId('');
+              setIsSaved(false);
+            }}
+            disabled={customersLoading || isGenerating || isRecommending || isSaving}
             className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-800 focus:border-stone-500 focus:outline-none focus:ring-2 focus:ring-stone-200 disabled:bg-stone-100"
           >
             <option value="">
@@ -695,7 +670,7 @@ export default function AiConsultPage() {
           type="file"
           accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
           onChange={handleFileChange}
-          disabled={!authorized || isGenerating}
+          disabled={!authorized || isGenerating || isRecommending}
           className="hidden"
           aria-label={t('hairDesign.selectPhoto')}
         />
@@ -704,7 +679,7 @@ export default function AiConsultPage() {
           onClick={() => fileInputRef.current?.click()}
           onDragOver={(event) => event.preventDefault()}
           onDrop={handleDrop}
-          disabled={!authorized || isGenerating}
+          disabled={!authorized || isGenerating || isRecommending}
           className="flex min-h-48 w-full flex-col items-center justify-center rounded-lg border-2 border-dashed border-stone-300 bg-white p-5 text-center transition hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {previewUrl ? (
@@ -736,32 +711,96 @@ export default function AiConsultPage() {
           )}
         </button>
 
-        <div className="mt-6">
-          <h2 className="mb-3 text-sm font-semibold text-stone-800">
-            {t('hairDesign.chooseStyle')}
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-3">
-            {HAIR_STYLES.map((style) => {
-              const isSelected = selectedStyle === style.id;
-              return (
-                <button
-                  key={style.id}
-                  type="button"
-                  onClick={() => setSelectedStyle(style.id)}
-                  disabled={!authorized || isGenerating}
-                  aria-pressed={isSelected}
-                  className={`rounded-lg border px-3 py-4 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                    isSelected
-                      ? 'border-stone-500 bg-stone-100 text-stone-900 ring-2 ring-stone-200'
-                      : 'border-stone-200 text-stone-700 hover:border-stone-400'
-                  }`}
-                >
-                  {t(style.key)}
-                </button>
-              );
-            })}
-          </div>
+        <label className="mt-6 block">
+          <span className="mb-2 block text-sm font-semibold text-stone-800">
+            {aiText('preferences')}
+          </span>
+          <textarea
+            value={preferences}
+            onChange={(event) => {
+              setPreferences(event.target.value);
+              setRecommendations([]);
+              setSelectedStyle(null);
+              setGeneratedImageUrl('');
+              setOriginalImagePath('');
+              setGeneratedImagePath('');
+              setConsultationId('');
+              setIsSaved(false);
+            }}
+            placeholder={aiText('preferencesPlaceholder')}
+            maxLength={2000}
+            rows={3}
+            disabled={!authorized || isGenerating || isRecommending}
+            className="w-full rounded-lg border border-stone-300 px-3 py-2.5 text-sm disabled:bg-stone-100"
+          />
+        </label>
+
+        <div className="mt-4 text-center">
+          <button
+            type="button"
+            onClick={getRecommendations}
+            disabled={
+              !authorized ||
+              !selectedCustomerId ||
+              !imageFile ||
+              !preferences.trim() ||
+              isRecommending ||
+              isGenerating
+            }
+            className="rounded-lg border border-stone-400 px-4 py-2 text-sm text-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isRecommending
+              ? aiText('recommending')
+              : aiText('getRecommendations')}
+          </button>
         </div>
+
+        {recommendations.length ? (
+          <div className="mt-6">
+            <h2 className="mb-3 text-sm font-semibold text-stone-800">
+              {aiText('chooseStyle')}
+            </h2>
+            <div className="grid gap-3 md:grid-cols-3">
+              {recommendations.map((recommendation) => {
+                const isSelected = selectedStyle === recommendation.style;
+                return (
+                  <button
+                    key={recommendation.style}
+                    type="button"
+                    onClick={() => {
+                      setSelectedStyle(recommendation.style);
+                      setGeneratedImageUrl('');
+                      setIsSaved(false);
+                    }}
+                    disabled={!authorized || isGenerating || isRecommending}
+                    aria-pressed={isSelected}
+                    className={`rounded-lg border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                      isSelected
+                        ? 'border-stone-500 bg-stone-100 ring-2 ring-stone-200'
+                        : 'border-stone-200 hover:border-stone-400'
+                    }`}
+                  >
+                    <span className="block font-semibold text-stone-900">
+                      {recommendation.style}
+                    </span>
+                    <span className="mt-3 block text-xs font-medium text-stone-500">
+                      {aiText('reason')}
+                    </span>
+                    <span className="mt-1 block text-sm text-stone-700">
+                      {recommendation.reason}
+                    </span>
+                    <span className="mt-3 block text-xs font-medium text-stone-500">
+                      {aiText('caution')}
+                    </span>
+                    <span className="mt-1 block text-sm text-stone-700">
+                      {recommendation.caution}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
 
         <div className="mt-6 text-center">
           {isGenerating ? (
@@ -769,23 +808,43 @@ export default function AiConsultPage() {
               {t('hairDesign.generating')} {elapsedSeconds}
               {t('hairDesign.seconds')}
             </p>
-          ) : null}
-          <button
-            type="button"
-            onClick={generate}
-            disabled={!authorized || !imageFile || !selectedStyle || isGenerating}
-            className="rounded-lg bg-stone-900 px-4 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isGenerating ? t('hairDesign.generating') : t('hairDesign.start')}
-          </button>
+          ) : (
+            <button
+              type="button"
+              onClick={generate}
+              disabled={
+                !authorized ||
+                !imageFile ||
+                !selectedCustomerId ||
+                !selectedStyle ||
+                isRecommending
+              }
+              className="rounded-lg bg-stone-900 px-4 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {t('hairDesign.start')}
+            </button>
+          )}
         </div>
 
         {errorMessage ? (
           <p
-            className="mt-5 rounded-lg border border-stone-300 bg-stone-50 p-3 text-sm text-stone-700"
+            className="mt-5 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800"
             role="alert"
           >
-            {errorMessage}
+            <strong className="block">{aiText('failed')}</strong>
+            <span className="mt-1 block">{errorMessage}</span>
+            {requestId ? <span className="mt-1 block text-xs">requestId: {requestId}</span> : null}
+            {!isGenerating && !isRecommending ? (
+              <button
+                type="button"
+                onClick={errorStage === 'recommend' ? getRecommendations : generate}
+                className="mt-3 rounded-md border border-red-400 px-3 py-1.5 font-medium"
+              >
+                {errorStage === 'recommend'
+                  ? aiText('retryRecommendation')
+                  : aiText('retryTransform')}
+              </button>
+            ) : null}
           </p>
         ) : null}
         {maskWarning ? (
@@ -821,14 +880,11 @@ export default function AiConsultPage() {
             <div className="relative flex min-h-64 items-center justify-center overflow-hidden rounded-lg border-2 border-stone-400 bg-stone-50">
               <img
                 src={generatedImageUrl}
-                alt={`${t('hairDesign.aiGenerated')} · ${t(
-                  HAIR_STYLES.find((style) => style.id === selectedStyle).key,
-                )}`}
+                alt={`${t('hairDesign.aiGenerated')} · ${selectedStyle}`}
                 className="max-h-96 w-full object-contain"
               />
               <span className="absolute bottom-3 left-3 rounded-md bg-stone-900/80 px-3 py-1 text-sm font-medium text-white">
-                {t('hairDesign.aiGenerated')} ·{' '}
-                {t(HAIR_STYLES.find((style) => style.id === selectedStyle).key)}
+                {t('hairDesign.aiGenerated')} · {selectedStyle}
               </span>
             </div>
           </div>
@@ -836,7 +892,14 @@ export default function AiConsultPage() {
             <button
               type="button"
               onClick={saveConsultation}
-              disabled={!selectedCustomerId || !photoPath || isSaving}
+              disabled={
+                !selectedCustomerId ||
+                !consultationId ||
+                !originalImagePath ||
+                !generatedImagePath ||
+                isSaving ||
+                isSaved
+              }
               className="rounded-lg bg-stone-900 px-4 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
             >
               {isSaving
