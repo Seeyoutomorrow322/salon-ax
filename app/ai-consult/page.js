@@ -10,10 +10,256 @@ const POLL_INTERVAL_MS = 3_000;
 const MAX_POLL_ATTEMPTS = 40;
 const POLL_TIMEOUT_MS = POLL_INTERVAL_MS * MAX_POLL_ATTEMPTS;
 const HAIR_STYLES = [
-  { id: 'waves', key: 'hairDesign.styleWaves' },
-  { id: 'japanese-short', key: 'hairDesign.styleJapaneseShort' },
-  { id: 'french-curls', key: 'hairDesign.styleFrenchCurls' },
+  {
+    id: 'waves',
+    key: 'hairDesign.styleWaves',
+    prompt:
+      'long voluminous hair with large soft waves, the waves starting around the jawline and flowing down to the shoulders or below',
+  },
+  {
+    id: 'japanese-short',
+    key: 'hairDesign.styleJapaneseShort',
+    prompt:
+      'a short Japanese-style bob ending above the jawline, light airy texture with soft bangs',
+  },
+  {
+    id: 'french-curls',
+    key: 'hairDesign.styleFrenchCurls',
+    prompt:
+      'shoulder-length hair with loose natural French curls and a soft airy finish',
+  },
 ];
+
+function applyMorphology(mask, width, height, dilate) {
+  const result = new Uint8Array(mask.length);
+
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      let value = dilate ? 0 : 1;
+
+      for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
+        for (let offsetX = -1; offsetX <= 1; offsetX += 1) {
+          const neighborX = x + offsetX;
+          const neighborY = y + offsetY;
+          const isOutside =
+            neighborX < 0 ||
+            neighborX >= width ||
+            neighborY < 0 ||
+            neighborY >= height;
+
+          if (isOutside) {
+            if (!dilate) value = 0;
+            continue;
+          }
+
+          const neighbor = mask[neighborY * width + neighborX];
+          if (dilate && neighbor) {
+            value = 1;
+            break;
+          }
+          if (!dilate && !neighbor) {
+            value = 0;
+            break;
+          }
+        }
+        if ((dilate && value) || (!dilate && !value)) break;
+      }
+
+      result[y * width + x] = value;
+    }
+  }
+
+  return result;
+}
+
+function findLargestHairComponent(mask, width, height) {
+  const visited = new Uint8Array(mask.length);
+  let largestIndexes = [];
+  let largestArea = 0;
+
+  for (let index = 0; index < mask.length; index += 1) {
+    if (!mask[index] || visited[index]) continue;
+
+    const stack = [index];
+    const componentIndexes = [];
+    let minX = width;
+    let minY = height;
+    let maxX = -1;
+    let maxY = -1;
+    let sumX = 0;
+    let sumY = 0;
+    visited[index] = 1;
+
+    while (stack.length) {
+      const currentIndex = stack.pop();
+      const x = currentIndex % width;
+      const y = Math.floor(currentIndex / width);
+      componentIndexes.push(currentIndex);
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+      sumX += x;
+      sumY += y;
+
+      const addNeighbor = (neighborIndex) => {
+        if (mask[neighborIndex] && !visited[neighborIndex]) {
+          visited[neighborIndex] = 1;
+          stack.push(neighborIndex);
+        }
+      };
+
+      if (x > 0) addNeighbor(currentIndex - 1);
+      if (x < width - 1) addNeighbor(currentIndex + 1);
+      if (y > 0) addNeighbor(currentIndex - width);
+      if (y < height - 1) addNeighbor(currentIndex + width);
+    }
+
+    const area = componentIndexes.length;
+    const componentWidth = maxX - minX + 1;
+    const componentHeight = maxY - minY + 1;
+    const areaRatio = area / mask.length;
+    const centerX = sumX / area;
+    const centerY = sumY / area;
+    const isValid =
+      areaRatio >= 0.05 &&
+      areaRatio <= 0.35 &&
+      centerY < 0.6 * height &&
+      centerX >= 0.28 * width &&
+      centerX <= 0.72 * width &&
+      componentWidth >= 0.25 * width &&
+      componentWidth <= 0.85 * width &&
+      componentHeight >= 0.12 * height &&
+      componentHeight <= 0.6 * height &&
+      minY < 0.55 * height;
+
+    if (isValid && area > largestArea) {
+      largestIndexes = componentIndexes;
+      largestArea = area;
+    }
+  }
+
+  if (!largestIndexes.length) return null;
+
+  const largestMask = new Uint8Array(mask.length);
+  for (const index of largestIndexes) largestMask[index] = 1;
+  return largestMask;
+}
+
+async function autoGenerateHairMask(imageFile) {
+  let imageBitmap;
+  try {
+    imageBitmap = await createImageBitmap(imageFile);
+  } catch {
+    return null;
+  }
+
+  try {
+    if (!imageBitmap.width || !imageBitmap.height) return null;
+
+    const sampleWidth = 200;
+    const sampleHeight = Math.max(
+      1,
+      Math.round((imageBitmap.height * sampleWidth) / imageBitmap.width),
+    );
+    const sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = sampleWidth;
+    sampleCanvas.height = sampleHeight;
+    const sampleContext = sampleCanvas.getContext('2d', {
+      willReadFrequently: true,
+    });
+    if (!sampleContext) return null;
+
+    sampleContext.imageSmoothingEnabled = false;
+    sampleContext.drawImage(imageBitmap, 0, 0, sampleWidth, sampleHeight);
+    const imageData = sampleContext.getImageData(
+      0,
+      0,
+      sampleWidth,
+      sampleHeight,
+    );
+    const pixelCount = sampleWidth * sampleHeight;
+    const darkPixels = new Uint8Array(pixelCount);
+
+    for (let index = 0; index < pixelCount; index += 1) {
+      const pixelOffset = index * 4;
+      const red = imageData.data[pixelOffset];
+      const green = imageData.data[pixelOffset + 1];
+      const blue = imageData.data[pixelOffset + 2];
+      const luminance = 0.299 * red + 0.587 * green + 0.114 * blue;
+      if (luminance < 100) darkPixels[index] = 1;
+    }
+
+    let processedMask = findLargestHairComponent(
+      darkPixels,
+      sampleWidth,
+      sampleHeight,
+    );
+    if (!processedMask) return null;
+
+    for (let iteration = 0; iteration < 3; iteration += 1) {
+      processedMask = applyMorphology(
+        processedMask,
+        sampleWidth,
+        sampleHeight,
+        true,
+      );
+    }
+    for (let iteration = 0; iteration < 2; iteration += 1) {
+      processedMask = applyMorphology(
+        processedMask,
+        sampleWidth,
+        sampleHeight,
+        false,
+      );
+    }
+
+    let whitePixelCount = 0;
+    for (const pixel of processedMask) whitePixelCount += pixel;
+    const whitePixelRatio = whitePixelCount / pixelCount;
+    if (whitePixelRatio < 0.05 || whitePixelRatio > 0.35) return null;
+
+    const binaryMaskCanvas = document.createElement('canvas');
+    binaryMaskCanvas.width = sampleWidth;
+    binaryMaskCanvas.height = sampleHeight;
+    const binaryMaskContext = binaryMaskCanvas.getContext('2d');
+    if (!binaryMaskContext) return null;
+
+    const binaryImageData = binaryMaskContext.createImageData(
+      sampleWidth,
+      sampleHeight,
+    );
+    for (let index = 0; index < processedMask.length; index += 1) {
+      const pixelOffset = index * 4;
+      const color = processedMask[index] ? 255 : 0;
+      binaryImageData.data[pixelOffset] = color;
+      binaryImageData.data[pixelOffset + 1] = color;
+      binaryImageData.data[pixelOffset + 2] = color;
+      binaryImageData.data[pixelOffset + 3] = 255;
+    }
+    binaryMaskContext.putImageData(binaryImageData, 0, 0);
+
+    const outputCanvas = document.createElement('canvas');
+    outputCanvas.width = imageBitmap.width;
+    outputCanvas.height = imageBitmap.height;
+    const outputContext = outputCanvas.getContext('2d');
+    if (!outputContext) return null;
+    outputContext.imageSmoothingEnabled = false;
+    outputContext.drawImage(
+      binaryMaskCanvas,
+      0,
+      0,
+      imageBitmap.width,
+      imageBitmap.height,
+    );
+
+    return await new Promise((resolve) => {
+      outputCanvas.toBlob(resolve, 'image/png');
+    });
+  } finally {
+    imageBitmap.close();
+  }
+}
 
 function waitForNextPoll(signal) {
   return new Promise((resolve, reject) => {
@@ -39,6 +285,7 @@ export default function AiConsultPage() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
+  const [maskWarning, setMaskWarning] = useState('');
   const fileInputRef = useRef(null);
   const previewUrlRef = useRef('');
   const generationControllerRef = useRef(null);
@@ -63,6 +310,7 @@ export default function AiConsultPage() {
     setGeneratedImageUrl('');
     setElapsedSeconds(0);
     setErrorMessage('');
+    setMaskWarning('');
   }
 
   function handleAuthorizationChange(event) {
@@ -98,6 +346,7 @@ export default function AiConsultPage() {
     setImageFile(file);
     setGeneratedImageUrl('');
     setErrorMessage('');
+    setMaskWarning('');
   }
 
   function handleFileChange(event) {
@@ -114,6 +363,7 @@ export default function AiConsultPage() {
     if (!authorized || !imageFile || !selectedStyle || isGenerating) return;
 
     setErrorMessage('');
+    setMaskWarning('');
     setGeneratedImageUrl('');
     setElapsedSeconds(0);
     setIsGenerating(true);
@@ -149,16 +399,54 @@ export default function AiConsultPage() {
         throw new Error(t('hairDesign.errorUpload'));
       }
 
+      let maskImageUrl;
+      try {
+        const maskBlob = await autoGenerateHairMask(imageFile);
+        if (!maskBlob) {
+          console.warn('自动识别头发区域失败，本次未限制编辑范围');
+          setMaskWarning('自动识别头发区域失败，本次未限制编辑范围');
+        } else {
+          const maskFileName = `mask-${Date.now()}.png`;
+          const { data: uploadedMask, error: maskUploadError } =
+            await supabase.storage
+              .from('customer-photos')
+              .upload(maskFileName, maskBlob, {
+                contentType: 'image/png',
+                upsert: false,
+              });
+
+          if (maskUploadError || !uploadedMask?.path) {
+            console.warn('自动识别头发区域失败，本次未限制编辑范围');
+            setMaskWarning('自动识别头发区域失败，本次未限制编辑范围');
+          } else {
+            const { data: maskPublicUrlData } = supabase.storage
+              .from('customer-photos')
+              .getPublicUrl(uploadedMask.path);
+            if (maskPublicUrlData?.publicUrl) {
+              maskImageUrl = maskPublicUrlData.publicUrl;
+            } else {
+              console.warn('自动识别头发区域失败，本次未限制编辑范围');
+              setMaskWarning('自动识别头发区域失败，本次未限制编辑范围');
+            }
+          }
+        }
+      } catch {
+        console.warn('自动识别头发区域失败，本次未限制编辑范围');
+        setMaskWarning('自动识别头发区域失败，本次未限制编辑范围');
+      }
+
       const selectedStyleConfig = HAIR_STYLES.find(
         (style) => style.id === selectedStyle,
       );
-      const prompt = `Change the hairstyle to ${t(
-        selectedStyleConfig.key,
-      )}. Preserve the person's identity, face, pose, and background.`;
+           const prompt = `Replace only the hair with ${selectedStyleConfig.prompt}. Everything else in the photo stays exactly as it is.`;
       const response = await fetch('/api/hairstyle', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageUrl: publicUrlData.publicUrl, prompt }),
+        body: JSON.stringify({
+          imageUrl: publicUrlData.publicUrl,
+          prompt,
+            maskImageUrl: 'https://hdwkxlynuyunggrgvkvu.supabase.co/storage/v1/object/public/customer-photos/mask.png',
+        }),
         signal: controller.signal,
       });
 
@@ -360,6 +648,14 @@ export default function AiConsultPage() {
             role="alert"
           >
             {errorMessage}
+          </p>
+        ) : null}
+        {maskWarning ? (
+          <p
+            className="mt-3 rounded-lg border border-stone-300 bg-stone-50 p-3 text-sm text-stone-700"
+            role="status"
+          >
+            {maskWarning}
           </p>
         ) : null}
       </div>
