@@ -13,18 +13,24 @@ const HAIR_STYLES = [
   {
     id: 'waves',
     key: 'hairDesign.styleWaves',
+    reasonKey: 'hairDesign.styleWaves.reason',
+    cautionKey: 'hairDesign.styleWaves.caution',
     prompt:
       'long voluminous hair with large soft waves, the waves starting around the jawline and flowing down to the shoulders or below',
   },
   {
     id: 'japanese-short',
     key: 'hairDesign.styleJapaneseShort',
+    reasonKey: 'hairDesign.styleJapaneseShort.reason',
+    cautionKey: 'hairDesign.styleJapaneseShort.caution',
     prompt:
       'a short Japanese-style bob ending above the jawline, light airy texture with soft bangs',
   },
   {
     id: 'french-curls',
     key: 'hairDesign.styleFrenchCurls',
+    reasonKey: 'hairDesign.styleFrenchCurls.reason',
+    cautionKey: 'hairDesign.styleFrenchCurls.caution',
     prompt:
       'shoulder-length hair with loose natural French curls and a soft airy finish',
   },
@@ -772,7 +778,10 @@ export default function AiConsultPage() {
           customerId: selectedCustomerId,
           photoPath,
           chosenStyle: t(selectedStyleConfig.key),
-          suggestions: [],
+          suggestions: [
+            t(selectedStyleConfig.reasonKey),
+            t(selectedStyleConfig.cautionKey),
+          ],
           generatedImageUrl: selectedResultData.imageUrl,
           preferences,
         }),
@@ -1026,6 +1035,9 @@ export default function AiConsultPage() {
           <h2 className="mb-4 text-lg font-semibold text-stone-900">
             {t('hairDesign.result')}
           </h2>
+          <p className="mb-3 text-center text-xs text-stone-400">
+            {t('hairDesign.sampleAdviceNote')}
+          </p>
           <div className="mb-5 flex items-center gap-4">
             <div className="flex h-40 w-40 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-stone-100">
               <img
@@ -1074,8 +1086,14 @@ export default function AiConsultPage() {
                         )}`}
                         className="h-72 w-full rounded-lg bg-stone-50 object-contain"
                       />
-                      <span className="mt-3 block text-center text-sm font-medium text-stone-800">
-                        {t(result.styleName)}
+                      <span className="mt-3 block w-full break-words text-center text-sm font-semibold text-stone-900">
+                        {t(style.key)}
+                      </span>
+                      <span className="mt-1 line-clamp-3 block w-full break-words text-center text-xs leading-relaxed text-stone-500">
+                        {t(style.reasonKey)}
+                      </span>
+                      <span className="mt-1 line-clamp-2 block w-full break-words text-center text-xs leading-relaxed text-stone-400">
+                        ⚠️ {t(style.cautionKey)}
                       </span>
                     </button>
                   ) : (
@@ -1083,8 +1101,14 @@ export default function AiConsultPage() {
                       <div className="flex h-72 items-center justify-center rounded-lg bg-stone-100 p-4 text-center text-sm text-stone-600">
                         {t('hairDesign.resultFailed')}
                       </div>
-                      <span className="mt-3 block text-center text-sm font-medium text-stone-800">
+                      <span className="mt-3 block w-full break-words text-center text-sm font-semibold text-stone-900">
                         {t(style.key)}
+                      </span>
+                      <span className="mt-1 line-clamp-3 block w-full break-words text-center text-xs leading-relaxed text-stone-500">
+                        {t(style.reasonKey)}
+                      </span>
+                      <span className="mt-1 line-clamp-2 block w-full break-words text-center text-xs leading-relaxed text-stone-400">
+                        ⚠️ {t(style.cautionKey)}
                       </span>
                       <button
                         type="button"
