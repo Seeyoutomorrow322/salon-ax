@@ -6,26 +6,31 @@ import { I18nKey } from '@/i18n/dict';
 interface MenuItem {
   key: I18nKey;
   href: string;
-  implemented: boolean;
+  status: 'implemented' | 'partial' | 'unimplemented';
 }
 
 const menuItems: MenuItem[] = [
-  { key: 'sidebar.customer', href: '/customers', implemented: true },
-  { key: 'sidebar.appointment', href: '/appointments', implemented: true },
-  { key: 'sidebar.visit', href: '/visits', implemented: true },
-  { key: 'sidebar.transaction', href: '/transactions', implemented: true },
-  { key: 'sidebar.dashboard', href: '/', implemented: true },
-  { key: 'sidebar.consultation', href: '/ai-consult', implemented: true },
-  { key: 'sidebar.marketing', href: '/marketing', implemented: true },
-  { key: 'sidebar.membership', href: '/membership', implemented: false },
-  { key: 'sidebar.staff', href: '/staff', implemented: false },
-  { key: 'sidebar.inventory', href: '/inventory', implemented: false },
-  { key: 'sidebar.settings', href: '/settings', implemented: false },
-  { key: 'sidebar.reports', href: '/reports', implemented: false },
+  { key: 'sidebar.customer', href: '/customers', status: 'implemented' },
+  { key: 'sidebar.appointment', href: '/appointments', status: 'implemented' },
+  { key: 'sidebar.visit', href: '/visits', status: 'implemented' },
+  { key: 'sidebar.transaction', href: '/transactions', status: 'implemented' },
+  { key: 'sidebar.dashboard', href: '/', status: 'implemented' },
+  { key: 'sidebar.consultation', href: '/ai-consult', status: 'partial' },
+  { key: 'sidebar.marketing', href: '/marketing', status: 'partial' },
+  { key: 'sidebar.membership', href: '/membership', status: 'unimplemented' },
+  { key: 'sidebar.staff', href: '/staff', status: 'unimplemented' },
+  { key: 'sidebar.inventory', href: '/inventory', status: 'unimplemented' },
+  { key: 'sidebar.settings', href: '/settings', status: 'unimplemented' },
+  { key: 'sidebar.reports', href: '/reports', status: 'unimplemented' },
 ];
 
 export function Sidebar() {
   const { t } = useLanguage();
+  const statusLabels = {
+    implemented: t('common.implemented'),
+    partial: t('common.partial'),
+    unimplemented: t('common.unimplemented'),
+  };
 
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-stone-200 bg-white">
@@ -34,13 +39,17 @@ export function Sidebar() {
         <div className="mt-1 text-xs text-stone-500">{t('brand.subtitle')}</div>
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto p-3">
-        {menuItems.map((item) =>
-          item.implemented ? (
-            <a
-              key={item.key}
-              href={item.href}
-              className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-stone-700 transition hover:bg-stone-100 hover:text-stone-950"
-            >
+        {menuItems.map((item) => (
+          <a
+            key={item.key}
+            href={item.href}
+            className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm transition hover:bg-stone-100 ${
+              item.status === 'unimplemented'
+                ? 'text-stone-500 hover:text-stone-800'
+                : 'text-stone-700 hover:text-stone-950'
+            }`}
+          >
+            <span className="flex items-center gap-2">
               {item.key === 'sidebar.consultation' ? (
                 <svg
                   aria-hidden="true"
@@ -63,20 +72,20 @@ export function Sidebar() {
                 </svg>
               ) : null}
               {t(item.key)}
-            </a>
-          ) : (
-            <div
-              key={item.key}
-              aria-disabled="true"
-              className="flex cursor-not-allowed items-center justify-between rounded-lg px-3 py-2.5 text-sm text-stone-400"
+            </span>
+            <span
+              className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] ${
+                item.status === 'implemented'
+                  ? 'bg-emerald-50 text-emerald-700'
+                  : item.status === 'partial'
+                    ? 'bg-amber-50 text-amber-800'
+                    : 'bg-stone-100 text-stone-500'
+              }`}
             >
-              <span>{t(item.key)}</span>
-              <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px]">
-                {t('common.unimplemented')}
-              </span>
-            </div>
-          ),
-        )}
+              {statusLabels[item.status]}
+            </span>
+          </a>
+        ))}
       </nav>
     </aside>
   );
