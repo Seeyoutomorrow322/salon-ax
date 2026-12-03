@@ -6,7 +6,7 @@ interface Props {
   customerCount: number;
   todayAppointments: number;
   completedConsultations: number;
-  simulatedRevenue: number;
+  simulatedRevenue: Record<string, number>;
 }
 
 export function DashboardClient({
@@ -32,10 +32,21 @@ export function DashboardClient({
     },
     {
       label: t('dashboard.revenue'),
-      value: `${simulatedRevenue.toLocaleString(locale, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })} ${t('dashboard.currency')}`,
+      value:
+        Object.entries(simulatedRevenue)
+          .map(([currency, amount]) =>
+            new Intl.NumberFormat(locale, {
+              style: 'currency',
+              currency,
+              maximumFractionDigits: 0,
+            }).format(amount),
+          )
+          .join(' · ') ||
+        new Intl.NumberFormat(locale, {
+          style: 'currency',
+          currency: 'CNY',
+          maximumFractionDigits: 0,
+        }).format(0),
     },
   ];
 

@@ -42,18 +42,17 @@ export async function getCompletedConsultationCount(): Promise<number> {
   return count ?? 0;
 }
 
-export async function getSimulatedRevenue(): Promise<number> {
+export async function getSimulatedRevenue(): Promise<Record<string, number>> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('transactions')
-    .select('amount');
+  const { data, error } = await supabase.rpc('get_business_report', {
+    p_start: '1970-01-01T00:00:00.000Z',
+    p_end: '9999-01-01T00:00:00.000Z',
+  });
 
   if (error) {
-    return 0;
+    throw new Error(error.message);
   }
 
-  return (data ?? []).reduce(
-    (total, row) => total + Number(row.amount ?? 0),
-    0,
-  );
+  const totals = data?.[0]?.revenue_by_currency;
+  return totals && typeof totals === 'object' ? totals : {};
 }

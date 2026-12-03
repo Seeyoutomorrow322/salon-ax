@@ -44,10 +44,23 @@ export async function createTransaction(
       }
     }
 
+    const { data: settings, error: settingsError } = await supabase
+      .from('salon_settings')
+      .select('currency')
+      .eq('id', 1)
+      .single();
+    if (
+      settingsError ||
+      !settings ||
+      !['KRW', 'CNY', 'USD'].includes(settings.currency)
+    ) {
+      return { error: '收款记录保存失败，请检查系统设置后重试。' };
+    }
+
     const { error } = await supabase.from('transactions').insert({
       customer_id: customerId,
       amount,
-      currency: 'CNY',
+      currency: settings.currency,
       notes: notes || null,
       visit_id: visitId,
     });

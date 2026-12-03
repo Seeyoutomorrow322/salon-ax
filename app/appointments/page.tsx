@@ -18,18 +18,22 @@ export default async function AppointmentsPage({
   const start = `${selectedDate}T00:00:00.000Z`;
   const end = `${selectedDate}T23:59:59.999Z`;
 
-  const { data, error } = await supabase
-    .from('appointments')
-    .select(
-      'id, customer_id, stylist_id, scheduled_at, ends_at, status, notes, created_at, updated_at',
-    )
-    .gte('scheduled_at', start)
-    .lte('scheduled_at', end)
-    .order('scheduled_at', { ascending: true });
+  const [appointmentsResult, staffResult] = await Promise.all([
+    supabase
+      .from('appointments')
+      .select(
+        'id, customer_id, stylist_id, scheduled_at, ends_at, status, notes, created_at, updated_at',
+      )
+      .gte('scheduled_at', start)
+      .lte('scheduled_at', end)
+      .order('scheduled_at', { ascending: true }),
+    supabase.from('staff').select('id, name'),
+  ]);
 
-  if (error) throw new Error(error.message);
+  if (appointmentsResult.error) throw new Error(appointmentsResult.error.message);
+  if (staffResult.error) throw new Error(staffResult.error.message);
 
-  const appointments: Appointment[] = (data ?? []).map((row) => ({
+  const appointments: Appointment[] = (appointmentsResult.data ?? []).map((row) => ({
     id: row.id,
     customerId: row.customer_id,
     stylistId: row.stylist_id,
@@ -44,6 +48,7 @@ export default async function AppointmentsPage({
   return (
     <AppointmentsPageClient
       appointments={appointments}
+      staff={staffResult.data ?? []}
       selectedDate={selectedDate}
     />
   );

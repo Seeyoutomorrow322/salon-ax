@@ -5,11 +5,13 @@ import type { Appointment } from '@/types/contract';
 
 interface Props {
   appointments: Appointment[];
+  staff: Array<{ id: string; name: string }>;
   selectedDate: string;
 }
 
-export function AppointmentsPageClient({ appointments, selectedDate }: Props) {
+export function AppointmentsPageClient({ appointments, staff, selectedDate }: Props) {
   const { t, lang } = useLanguage();
+  const staffNames = new Map(staff.map((person) => [person.id, person.name]));
 
   const statusLabel: Record<Appointment['status'], string> = {
     pending: t('appointment.pending'),
@@ -67,7 +69,9 @@ export function AppointmentsPageClient({ appointments, selectedDate }: Props) {
               {appointments.map((appointment) => (
                 <tr key={appointment.id} className="border-b border-stone-100 last:border-0">
                   <td className="px-4 py-3 font-medium">{appointment.customerId}</td>
-                  <td className="px-4 py-3">{appointment.stylistId}</td>
+                  <td className="px-4 py-3">
+                    {staffNames.get(appointment.stylistId) || t('appointment.unknownStylist')}
+                  </td>
                   <td className="px-4 py-3">
                     {new Date(appointment.scheduledAt).toLocaleString(
                       lang === 'ko' ? 'ko-KR' : lang === 'zh' ? 'zh-CN' : 'en-US',
