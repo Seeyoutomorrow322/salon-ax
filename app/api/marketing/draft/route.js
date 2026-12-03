@@ -44,15 +44,19 @@ export async function POST(request) {
     return Response.json({ code: 'INVALID_REQUEST' }, { status: 400 });
   }
 
-  const { MARKETING_AI_API_URL, MARKETING_AI_API_KEY, MARKETING_AI_MODEL } =
-    process.env;
-  if (!MARKETING_AI_API_URL || !MARKETING_AI_API_KEY || !MARKETING_AI_MODEL) {
+  const marketingApiUrl =
+    process.env.MARKETING_AI_API_URL ||
+    getDashScopeChatEndpoint(process.env.AI_API_URL);
+  const marketingApiKey =
+    process.env.MARKETING_AI_API_KEY || process.env.AI_API_KEY;
+  const marketingModel = process.env.MARKETING_AI_MODEL || 'qwen-turbo';
+  if (!marketingApiKey) {
     return Response.json({ code: 'AI_NOT_CONFIGURED' }, { status: 503 });
   }
 
   let endpoint;
   try {
-    endpoint = new URL(MARKETING_AI_API_URL);
+    endpoint = new URL(marketingApiUrl);
   } catch {
     console.error('Marketing AI endpoint configuration is invalid.');
     return Response.json({ code: 'AI_NOT_CONFIGURED' }, { status: 503 });
@@ -97,11 +101,11 @@ export async function POST(request) {
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${MARKETING_AI_API_KEY}`,
+        Authorization: `Bearer ${marketingApiKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: MARKETING_AI_MODEL,
+        model: marketingModel,
         messages: [
           {
             role: 'system',
@@ -145,4 +149,18 @@ export async function POST(request) {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+function getDashScopeChatEndpoint(imageApiUrl) {
+  if (imageApiUrl) {
+    try {
+      const imageEndpoint = new URL(imageApiUrl);
+      if (imageEndpoint.hostname.endsWith('.aliyuncs.com')) {
+        return `${imageEndpoint.origin}/compatible-mode/v1/chat/completions`;
+      }
+    } catch {
+      console.warn('AI_API_URL could not be used to infer the text endpoint.');
+    }
+  }
+  return 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions';
 }
