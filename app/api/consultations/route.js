@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 
 const CUSTOMER_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PREFERENCE_KEYS = new Set(['length', 'style', 'color', 'difficulty']);
 
 function isValidPhotoPath(photoPath) {
   return (
@@ -74,8 +75,22 @@ export async function POST(request) {
     return Response.json({ message: '请求参数无效，请检查后重试。' }, { status: 400 });
   }
 
-  const { customerId, photoPath, chosenStyle, suggestions, generatedImageUrl } =
-    body;
+  const {
+    customerId,
+    photoPath,
+    chosenStyle,
+    suggestions,
+    generatedImageUrl,
+  } = body;
+  const hasPreferences = Object.hasOwn(body, 'preferences');
+  const preferences = hasPreferences ? body.preferences : {};
+  const validPreferences =
+    !hasPreferences ||
+    (preferences !== null &&
+      typeof preferences === 'object' &&
+      !Array.isArray(preferences) &&
+      Object.getPrototypeOf(preferences) === Object.prototype &&
+      Object.keys(preferences).every((key) => PREFERENCE_KEYS.has(key)));
   const generatedImage = parseGeneratedImageUrl(generatedImageUrl);
   if (
     typeof customerId !== 'string' ||
@@ -89,6 +104,7 @@ export async function POST(request) {
       (suggestion) =>
         typeof suggestion === 'string' && suggestion.trim().length > 0,
     ) ||
+    !validPreferences ||
     !generatedImage.url
   ) {
     return Response.json(
@@ -140,6 +156,7 @@ export async function POST(request) {
         photo_ref: photoPath,
         chosen_style: chosenStyle.trim(),
         suggestions,
+        preferences,
         status: 'saved',
       })
       .select('id')
