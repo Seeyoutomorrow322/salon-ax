@@ -51,7 +51,7 @@ export function DashboardClient({
   ];
 
   return (
-    <section>
+    <section className="page-glass">
       <h1 className="mb-6 text-2xl font-semibold text-stone-900">
         {t('title.dashboard')}
       </h1>

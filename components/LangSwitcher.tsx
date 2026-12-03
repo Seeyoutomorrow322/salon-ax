@@ -13,7 +13,7 @@ export function LangSwitcher() {
   const { lang, setLang } = useLanguage();
 
   return (
-    <div className="flex items-center gap-1" aria-label="Language">
+    <div className="flex items-center gap-1 rounded-full border border-white/70 bg-white/45 p-1 shadow-sm" aria-label="Language">
       {options.map((option) => (
         <button
           key={option.lang}
@@ -22,8 +22,8 @@ export function LangSwitcher() {
           aria-pressed={lang === option.lang}
           className={`rounded-md px-3 py-1.5 text-sm transition ${
             lang === option.lang
-              ? 'bg-stone-900 text-white'
-              : 'text-stone-600 hover:bg-stone-100'
+              ? 'bg-stone-900 text-white shadow-sm'
+              : 'text-stone-600 hover:bg-white/70'
           }`}
         >
           {option.label}

@@ -53,7 +53,7 @@ export function VisitsPageClient({ visits, customers }: Props) {
   }
 
   return (
-    <section>
+    <section className="page-glass">
       <div className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold text-stone-900">
           {t('visits.title')}
@@ -65,8 +65,8 @@ export function VisitsPageClient({ visits, customers }: Props) {
           {t('visits.empty')}
         </div>
       ) : (
-        <div className="mb-6 overflow-hidden rounded-xl border border-stone-200 bg-white">
-          <table className="w-full text-left text-sm">
+        <div className="mb-6 overflow-x-auto rounded-xl border border-stone-200 bg-white">
+          <table className="w-full min-w-[680px] text-left text-sm">
             <thead className="border-b border-stone-200 bg-stone-50 text-stone-500">
               <tr>
                 <th className="px-4 py-3">{t('visits.date')}</th>
@@ -100,7 +100,7 @@ export function VisitsPageClient({ visits, customers }: Props) {
         </div>
       )}
 
-      <section className="rounded-xl border border-stone-200 bg-white p-5">
+      <section className="glass-card rounded-xl border border-stone-200 bg-white p-5">
         <h2 className="mb-5 text-lg font-semibold text-stone-900">
           {t('visits.add')}
         </h2>

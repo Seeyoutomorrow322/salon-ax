@@ -12,7 +12,7 @@ export function CustomersPageClient({ customers, initialQuery }: Props) {
   const { t } = useLanguage();
 
   return (
-    <section>
+    <section className="page-glass">
       <div className="mb-6 flex items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold text-stone-900">{t('title.customer')}</h1>
         <a href="/customers/new" className="rounded-lg bg-stone-900 px-4 py-2 text-sm text-white">
@@ -37,8 +37,8 @@ export function CustomersPageClient({ customers, initialQuery }: Props) {
           {t('customer.noResults')}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
-          <table className="w-full text-left text-sm">
+        <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
+          <table className="w-full min-w-[680px] text-left text-sm">
             <thead className="border-b border-stone-200 bg-stone-50 text-stone-500">
               <tr>
                 <th className="px-4 py-3">{t('customer.nameCn')}</th>

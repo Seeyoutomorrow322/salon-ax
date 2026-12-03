@@ -14,7 +14,7 @@ export function CustomerDetailClient({ customer, consultations }: Props) {
   const { t } = useLanguage();
 
   return (
-    <section>
+    <section className="page-glass">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-stone-900">{t('customer.details')}</h1>
         <div className="flex gap-2">

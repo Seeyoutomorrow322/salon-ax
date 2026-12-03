@@ -21,7 +21,7 @@ export function AppointmentsPageClient({ appointments, staff, selectedDate }: Pr
   };
 
   return (
-    <section>
+    <section className="page-glass">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl font-semibold text-stone-900">
           {t('title.appointment')}
@@ -54,8 +54,8 @@ export function AppointmentsPageClient({ appointments, staff, selectedDate }: Pr
           {t('appointment.noResults')}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-stone-200 bg-white">
-          <table className="w-full text-left text-sm">
+        <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white">
+          <table className="w-full min-w-[700px] text-left text-sm">
             <thead className="border-b border-stone-200 bg-stone-50 text-stone-500">
               <tr>
                 <th className="px-4 py-3">{t('appointment.customer')}</th>

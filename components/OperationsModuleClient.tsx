@@ -425,7 +425,7 @@ export function OperationsModuleClient({ resource }: Props) {
   );
 
   return (
-    <section className="mx-auto max-w-6xl">
+    <section className="page-glass mx-auto max-w-6xl">
       <header className="mb-6">
         <p className="text-sm font-medium text-stone-500">Salon-AX / Operations</p>
         <h1 className="mt-1 text-2xl font-semibold text-stone-900">

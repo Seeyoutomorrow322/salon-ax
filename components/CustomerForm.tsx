@@ -13,7 +13,7 @@ export function CustomerForm({ customer, cancelHref }: Props) {
   const { t } = useLanguage();
 
   return (
-    <form action={saveCustomer} className="grid max-w-3xl grid-cols-1 gap-5 md:grid-cols-2">
+    <form action={saveCustomer} className="glass-card grid max-w-3xl grid-cols-1 gap-5 p-5 sm:p-6 md:grid-cols-2">
       {customer ? <input type="hidden" name="id" value={customer.id} /> : null}
 
       {([

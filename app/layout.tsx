@@ -18,13 +18,13 @@ export default function RootLayout({
     <html lang="zh">
       <body>
         <LanguageProvider>
-          <div className="flex h-screen overflow-hidden bg-stone-50">
+          <div className="app-frame flex flex-col lg:h-screen lg:flex-row lg:overflow-hidden">
             <Sidebar />
             <div className="flex min-w-0 flex-1 flex-col">
-              <header className="flex h-16 shrink-0 items-center justify-end border-b border-stone-200 bg-white px-6">
+              <header className="app-topbar flex h-14 shrink-0 items-center justify-end border-b px-4 sm:px-6 lg:h-16">
                 <LangSwitcher />
               </header>
-              <main className="flex-1 overflow-auto p-6">{children}</main>
+              <main className="app-main min-h-0 flex-1 overflow-auto p-4 sm:p-6">{children}</main>
             </div>
           </div>
         </LanguageProvider>

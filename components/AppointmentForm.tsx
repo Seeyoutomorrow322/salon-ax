@@ -35,11 +35,11 @@ export function AppointmentForm({
   }, [hasConflict, t]);
 
   return (
-    <section>
+    <section className="page-glass">
       <h1 className="mb-6 text-2xl font-semibold text-stone-900">
         {t('appointment.new')}
       </h1>
-      <form action={createAppointment} className="grid max-w-2xl grid-cols-1 gap-5 md:grid-cols-2">
+      <form action={createAppointment} className="glass-card grid max-w-2xl grid-cols-1 gap-5 p-5 sm:p-6 md:grid-cols-2">
         <label className="flex flex-col gap-1.5 text-sm text-stone-700">
           {t('appointment.customer')}
           <select
