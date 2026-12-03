@@ -1,5 +1,5 @@
-import { ModulePlaceholder } from '@/components/ModulePlaceholder';
+import { OperationsModuleClient } from '@/components/OperationsModuleClient';
 
 export default function StaffPage() {
-  return <ModulePlaceholder titleKey="title.staff" />;
+  return <OperationsModuleClient resource="staff" />;
 }

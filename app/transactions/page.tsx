@@ -8,7 +8,7 @@ export default async function TransactionsPage() {
   const [transactionsResult, customersResult, visitsResult] = await Promise.all([
     supabase
       .from('transactions')
-      .select('id, customer_id, amount, paid_at, notes, visit_id')
+      .select('id, customer_id, amount, currency, paid_at, notes, visit_id')
       .order('paid_at', { ascending: false }),
     supabase
       .from('customers')
@@ -48,6 +48,7 @@ export default async function TransactionsPage() {
     customerId: transaction.customer_id,
     customerName: customerNames.get(transaction.customer_id) || '-',
     amount: Number(transaction.amount ?? 0),
+    currency: transaction.currency || 'CNY',
     paidAt: transaction.paid_at,
     notes: transaction.notes,
   }));
@@ -58,17 +59,11 @@ export default async function TransactionsPage() {
     visitedAt: visit.visited_at,
     serviceSummary: visit.service_summary,
   }));
-  const totalAmount = transactions.reduce(
-    (total, transaction) => total + transaction.amount,
-    0,
-  );
-
   return (
     <TransactionsPageClient
       transactions={transactions}
       customers={customers}
       visits={visits}
-      totalAmount={totalAmount}
     />
   );
 }

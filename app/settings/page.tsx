@@ -1,5 +1,5 @@
-import { ModulePlaceholder } from '@/components/ModulePlaceholder';
+import { OperationsModuleClient } from '@/components/OperationsModuleClient';
 
 export default function SettingsPage() {
-  return <ModulePlaceholder titleKey="title.settings" />;
+  return <OperationsModuleClient resource="settings" />;
 }

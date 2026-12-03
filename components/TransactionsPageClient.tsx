@@ -25,6 +25,7 @@ interface TransactionRecord {
   customerId: string;
   customerName: string;
   amount: number;
+  currency: string;
   paidAt: string;
   notes: string | null;
 }
@@ -33,24 +34,32 @@ interface Props {
   transactions: TransactionRecord[];
   customers: CustomerOption[];
   visits: VisitOption[];
-  totalAmount: number;
 }
 
 export function TransactionsPageClient({
   transactions,
   customers,
   visits,
-  totalAmount,
 }: Props) {
   const { lang, t } = useLanguage();
   const [isPending, startTransition] = useTransition();
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const dateLocale = { zh: 'zh-CN', ko: 'ko-KR', en: 'en-US' }[lang];
-  const amountFormatter = new Intl.NumberFormat(dateLocale, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  const amountFormatter = (amount: number, currency: string) =>
+    new Intl.NumberFormat(dateLocale, {
+      style: 'currency',
+      currency,
+      maximumFractionDigits: 0,
+    }).format(amount);
+  const totalByCurrency = transactions.reduce<Record<string, number>>(
+    (totals, transaction) => {
+      totals[transaction.currency] =
+        (totals[transaction.currency] ?? 0) + transaction.amount;
+      return totals;
+    },
+    {},
+  );
   const customerVisits = visits.filter(
     (visit) => visit.customerId === selectedCustomerId,
   );
@@ -89,7 +98,10 @@ export function TransactionsPageClient({
           {t('transactions.total')}
         </p>
         <p className="mt-1 text-2xl font-semibold text-stone-900">
-          ¥{amountFormatter.format(totalAmount)}
+          {Object.entries(totalByCurrency)
+            .map(([currency, amount]) => amountFormatter(amount, currency))
+            .join(' · ') ||
+            amountFormatter(0, 'CNY')}
         </p>
       </div>
 
@@ -121,7 +133,7 @@ export function TransactionsPageClient({
                     {transaction.customerName}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3 text-stone-900">
-                    ¥{amountFormatter.format(transaction.amount)}
+                    {amountFormatter(transaction.amount, transaction.currency)}
                   </td>
                   <td className="px-4 py-3 text-stone-600">
                     {transaction.notes || '-'}

@@ -17,11 +17,11 @@ const menuItems: MenuItem[] = [
   { key: 'sidebar.dashboard', href: '/', status: 'implemented' },
   { key: 'sidebar.consultation', href: '/ai-consult', status: 'partial' },
   { key: 'sidebar.marketing', href: '/marketing', status: 'partial' },
-  { key: 'sidebar.membership', href: '/membership', status: 'unimplemented' },
-  { key: 'sidebar.staff', href: '/staff', status: 'unimplemented' },
-  { key: 'sidebar.inventory', href: '/inventory', status: 'unimplemented' },
-  { key: 'sidebar.settings', href: '/settings', status: 'unimplemented' },
-  { key: 'sidebar.reports', href: '/reports', status: 'unimplemented' },
+  { key: 'sidebar.membership', href: '/membership', status: 'partial' },
+  { key: 'sidebar.staff', href: '/staff', status: 'partial' },
+  { key: 'sidebar.inventory', href: '/inventory', status: 'partial' },
+  { key: 'sidebar.settings', href: '/settings', status: 'partial' },
+  { key: 'sidebar.reports', href: '/reports', status: 'partial' },
 ];
 
 export function Sidebar() {

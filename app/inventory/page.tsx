@@ -1,5 +1,5 @@
-import { ModulePlaceholder } from '@/components/ModulePlaceholder';
+import { OperationsModuleClient } from '@/components/OperationsModuleClient';
 
 export default function InventoryPage() {
-  return <ModulePlaceholder titleKey="title.inventory" />;
+  return <OperationsModuleClient resource="inventory" />;
 }

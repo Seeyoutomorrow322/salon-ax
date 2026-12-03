@@ -32,6 +32,15 @@ export async function createAppointment(formData: FormData) {
   }
 
   const supabase = await createClient();
+  const { data: stylist, error: stylistError } = await supabase
+    .from('staff')
+    .select('id')
+    .eq('id', payload.stylist_id)
+    .eq('active', true)
+    .maybeSingle();
+  if (stylistError) throw new Error(stylistError.message);
+  if (!stylist) throw new Error('An active stylist is required');
+
   const { data: existing, error } = await supabase
     .from('appointments')
     .select('stylist_id, scheduled_at, ends_at, status')

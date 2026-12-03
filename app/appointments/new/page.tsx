@@ -10,21 +10,30 @@ export default async function NewAppointmentPage({
 }) {
   const { conflict } = await searchParams;
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from('customers')
-    .select('id, name_cn, name_kr, name_en')
-    .order('name_cn', { ascending: true });
+  const [customersResult, staffResult] = await Promise.all([
+    supabase
+      .from('customers')
+      .select('id, name_cn, name_kr, name_en')
+      .order('name_cn', { ascending: true }),
+    supabase
+      .from('staff')
+      .select('id, name, role')
+      .eq('active', true)
+      .order('name', { ascending: true }),
+  ]);
 
-  if (error) throw new Error(error.message);
+  if (customersResult.error) throw new Error(customersResult.error.message);
+  if (staffResult.error) throw new Error(staffResult.error.message);
 
   return (
     <AppointmentForm
-      customers={(data ?? []).map((row) => ({
+      customers={(customersResult.data ?? []).map((row) => ({
         id: row.id,
         name_cn: row.name_cn,
         name_kr: row.name_kr,
         name_en: row.name_en,
       }))}
+      staff={staffResult.data ?? []}
       hasConflict={conflict === '1'}
     />
   );
