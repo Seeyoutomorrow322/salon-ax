@@ -381,12 +381,17 @@ async function uploadOriginalPhoto(supabase, imageFile, uploadErrorMessage) {
   return { publicUrl: publicUrlData.publicUrl, path: uploadedFile.path };
 }
 
-async function buildMask(imageFile, supabase, setMaskWarning) {
+async function buildMask(
+  imageFile,
+  supabase,
+  failureMessage,
+  setMaskWarning,
+) {
   try {
     const maskBlob = await autoGenerateHairMask(imageFile);
     if (!maskBlob) {
-      console.warn('自动识别头发区域失败，本次未限制编辑范围');
-      setMaskWarning('自动识别头发区域失败，本次未限制编辑范围');
+      console.warn('自动识别头发区域失败');
+      setMaskWarning(failureMessage);
       return null;
     }
 
@@ -398,8 +403,8 @@ async function buildMask(imageFile, supabase, setMaskWarning) {
         upsert: false,
       });
     if (maskUploadError || !uploadedMask?.path) {
-      console.warn('自动识别头发区域失败，本次未限制编辑范围');
-      setMaskWarning('自动识别头发区域失败，本次未限制编辑范围');
+        console.warn('自动识别蒙版上传失败', maskUploadError);
+        setMaskWarning(failureMessage);
       return null;
     }
 
@@ -407,17 +412,133 @@ async function buildMask(imageFile, supabase, setMaskWarning) {
       .from('customer-photos')
       .getPublicUrl(uploadedMask.path);
     if (!maskPublicUrlData?.publicUrl) {
-      console.warn('自动识别头发区域失败，本次未限制编辑范围');
-      setMaskWarning('自动识别头发区域失败，本次未限制编辑范围');
+      console.warn('获取自动识别蒙版 URL 失败');
+      setMaskWarning(failureMessage);
       return null;
     }
 
     return maskPublicUrlData.publicUrl;
   } catch (error) {
     console.error('[mask] 自动识别抛异常:', error);
-    console.warn('自动识别头发区域失败，本次未限制编辑范围');
-    setMaskWarning('自动识别头发区域失败，本次未限制编辑范围');
+    setMaskWarning(failureMessage);
     return null;
+  }
+}
+
+async function createManualHairMask(imageFile, selection, errorMessage) {
+  let imageBitmap;
+  try {
+    imageBitmap = await createImageBitmap(imageFile);
+    const left = Math.max(0, Math.floor(selection.x));
+    const top = Math.max(0, Math.floor(selection.y));
+    const right = Math.min(
+      imageBitmap.width,
+      Math.ceil(selection.x + selection.width),
+    );
+    const bottom = Math.min(
+      imageBitmap.height,
+      Math.ceil(selection.y + selection.height),
+    );
+    const width = right - left;
+    const height = bottom - top;
+    if (!width || !height) throw new Error(errorMessage);
+
+    const sampleScale = Math.min(1, 400 / Math.max(width, height));
+    const sampleWidth = Math.max(1, Math.round(width * sampleScale));
+    const sampleHeight = Math.max(1, Math.round(height * sampleScale));
+    const regionCanvas = document.createElement('canvas');
+    regionCanvas.width = sampleWidth;
+    regionCanvas.height = sampleHeight;
+    const regionContext = regionCanvas.getContext('2d', {
+      willReadFrequently: true,
+    });
+    if (!regionContext) throw new Error(errorMessage);
+    regionContext.imageSmoothingEnabled = false;
+    regionContext.drawImage(
+      imageBitmap,
+      left,
+      top,
+      width,
+      height,
+      0,
+      0,
+      sampleWidth,
+      sampleHeight,
+    );
+    const sourcePixels = regionContext.getImageData(
+      0,
+      0,
+      sampleWidth,
+      sampleHeight,
+    );
+    const pixelCount = sampleWidth * sampleHeight;
+    let mask = null;
+
+    for (const threshold of [60, 50, 70, 45]) {
+      const candidate = new Uint8Array(pixelCount);
+      let whitePixelCount = 0;
+      for (let index = 0; index < pixelCount; index += 1) {
+        const pixelOffset = index * 4;
+        const luminance =
+          0.299 * sourcePixels.data[pixelOffset] +
+          0.587 * sourcePixels.data[pixelOffset + 1] +
+          0.114 * sourcePixels.data[pixelOffset + 2];
+        if (luminance < threshold) {
+          candidate[index] = 1;
+          whitePixelCount += 1;
+        }
+      }
+
+      const whiteRatio = whitePixelCount / pixelCount;
+      if (whiteRatio >= 0.08 && whiteRatio <= 0.98) {
+        mask = candidate;
+        break;
+      }
+    }
+
+    if (mask) {
+      for (let iteration = 0; iteration < 6; iteration += 1) {
+        mask = applyMorphology(mask, sampleWidth, sampleHeight, true);
+      }
+      for (let iteration = 0; iteration < 5; iteration += 1) {
+        mask = applyMorphology(mask, sampleWidth, sampleHeight, false);
+      }
+    } else {
+      mask = new Uint8Array(pixelCount).fill(1);
+    }
+
+    const maskRegion = regionContext.createImageData(sampleWidth, sampleHeight);
+    for (let index = 0; index < pixelCount; index += 1) {
+      const color = mask[index] ? 255 : 0;
+      const pixelOffset = index * 4;
+      maskRegion.data[pixelOffset] = color;
+      maskRegion.data[pixelOffset + 1] = color;
+      maskRegion.data[pixelOffset + 2] = color;
+      maskRegion.data[pixelOffset + 3] = 255;
+    }
+
+    const outputCanvas = document.createElement('canvas');
+    outputCanvas.width = imageBitmap.width;
+    outputCanvas.height = imageBitmap.height;
+    const outputContext = outputCanvas.getContext('2d');
+    if (!outputContext) throw new Error(errorMessage);
+    outputContext.fillStyle = '#000';
+    outputContext.fillRect(0, 0, outputCanvas.width, outputCanvas.height);
+    regionContext.putImageData(maskRegion, 0, 0);
+    outputContext.imageSmoothingEnabled = false;
+    outputContext.drawImage(regionCanvas, left, top, width, height);
+
+    return await new Promise((resolve, reject) => {
+      outputCanvas.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error(errorMessage));
+      }, 'image/png');
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === errorMessage) throw error;
+    throw new Error(errorMessage);
+  } finally {
+    imageBitmap?.close();
   }
 }
 
@@ -438,6 +559,10 @@ export default function AiConsultPage() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [errorMessage, setErrorMessage] = useState('');
   const [maskWarning, setMaskWarning] = useState('');
+  const [maskChoiceRequired, setMaskChoiceRequired] = useState(false);
+  const [isManualSelectionOpen, setIsManualSelectionOpen] = useState(false);
+  const [isManualCanvasReady, setIsManualCanvasReady] = useState(false);
+  const [manualSelectionRect, setManualSelectionRect] = useState(null);
   const [customers, setCustomers] = useState([]);
   const [customersLoading, setCustomersLoading] = useState(true);
   const [customersError, setCustomersError] = useState('');
@@ -450,6 +575,10 @@ export default function AiConsultPage() {
   const [downloadFailed, setDownloadFailed] = useState(false);
   const [downloadFallbackUrl, setDownloadFallbackUrl] = useState('');
   const fileInputRef = useRef(null);
+  const manualCanvasRef = useRef(null);
+  const manualImageBitmapRef = useRef(null);
+  const manualDragRef = useRef(null);
+  const manualSelectionRectRef = useRef(null);
   const previewUrlRef = useRef('');
   const generationControllerRef = useRef(null);
   const elapsedIntervalRef = useRef(null);
@@ -483,6 +612,7 @@ export default function AiConsultPage() {
   useEffect(
     () => () => {
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
+      manualImageBitmapRef.current?.close();
       generationControllerRef.current?.abort();
       if (elapsedIntervalRef.current) {
         window.clearInterval(elapsedIntervalRef.current);
@@ -493,6 +623,156 @@ export default function AiConsultPage() {
     },
     [],
   );
+
+  useEffect(() => {
+    if (!isManualSelectionOpen || !imageFile) return undefined;
+
+    let active = true;
+    setIsManualCanvasReady(false);
+    createImageBitmap(imageFile)
+      .then((imageBitmap) => {
+        if (!active) {
+          imageBitmap.close();
+          return;
+        }
+        const canvas = manualCanvasRef.current;
+        const context = canvas?.getContext('2d');
+        if (!canvas || !context) {
+          imageBitmap.close();
+          setErrorMessage(t('hairDesign.errorManualMask'));
+          return;
+        }
+        manualImageBitmapRef.current = imageBitmap;
+        canvas.width = imageBitmap.width;
+        canvas.height = imageBitmap.height;
+        context.drawImage(imageBitmap, 0, 0);
+        drawManualSelection(manualSelectionRectRef.current);
+        setIsManualCanvasReady(true);
+      })
+      .catch(() => {
+        if (active) setErrorMessage(t('hairDesign.errorManualMask'));
+      });
+
+    return () => {
+      active = false;
+      manualImageBitmapRef.current?.close();
+      manualImageBitmapRef.current = null;
+    };
+  }, [imageFile, isManualSelectionOpen, t]);
+
+  function drawManualSelection(selection) {
+    const canvas = manualCanvasRef.current;
+    const imageBitmap = manualImageBitmapRef.current;
+    const context = canvas?.getContext('2d');
+    if (!canvas || !imageBitmap || !context) return;
+
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(imageBitmap, 0, 0);
+    if (!selection) return;
+
+    context.fillStyle = 'rgba(255,0,0,0.25)';
+    context.fillRect(
+      selection.x,
+      selection.y,
+      selection.width,
+      selection.height,
+    );
+    context.strokeStyle = 'rgba(255,0,0,0.95)';
+    context.lineWidth =
+      2 * (canvas.width / canvas.getBoundingClientRect().width);
+    context.strokeRect(
+      selection.x,
+      selection.y,
+      selection.width,
+      selection.height,
+    );
+  }
+
+  function getManualCanvasPoint(event) {
+    const canvas = manualCanvasRef.current;
+    if (!canvas) return null;
+    const bounds = canvas.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return null;
+
+    return {
+      x: Math.max(
+        0,
+        Math.min(
+          canvas.width,
+          (event.clientX - bounds.left) * (canvas.width / bounds.width),
+        ),
+      ),
+      y: Math.max(
+        0,
+        Math.min(
+          canvas.height,
+          (event.clientY - bounds.top) * (canvas.height / bounds.height),
+        ),
+      ),
+    };
+  }
+
+  function handleManualPointerDown(event) {
+    if (!isManualCanvasReady) return;
+    event.preventDefault();
+    const point = getManualCanvasPoint(event);
+    if (!point) return;
+
+    manualDragRef.current = {
+      pointerId: event.pointerId,
+      start: point,
+    };
+    manualSelectionRectRef.current = null;
+    setManualSelectionRect(null);
+    drawManualSelection(null);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handleManualPointerMove(event) {
+    const drag = manualDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const point = getManualCanvasPoint(event);
+    if (!point) return;
+
+    drawManualSelection({
+      x: Math.min(drag.start.x, point.x),
+      y: Math.min(drag.start.y, point.y),
+      width: Math.abs(point.x - drag.start.x),
+      height: Math.abs(point.y - drag.start.y),
+    });
+  }
+
+  function handleManualPointerUp(event) {
+    const drag = manualDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const point = getManualCanvasPoint(event);
+    manualDragRef.current = null;
+    if (!point) return;
+
+    const selection = {
+      x: Math.min(drag.start.x, point.x),
+      y: Math.min(drag.start.y, point.y),
+      width: Math.abs(point.x - drag.start.x),
+      height: Math.abs(point.y - drag.start.y),
+    };
+    if (selection.width < 1 || selection.height < 1) {
+      manualSelectionRectRef.current = null;
+      setManualSelectionRect(null);
+      drawManualSelection(null);
+      return;
+    }
+
+    manualSelectionRectRef.current = selection;
+    setManualSelectionRect(selection);
+    drawManualSelection(selection);
+  }
+
+  function redrawManualSelection() {
+    manualDragRef.current = null;
+    manualSelectionRectRef.current = null;
+    setManualSelectionRect(null);
+    drawManualSelection(null);
+  }
 
   function clearPhoto() {
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
@@ -505,6 +785,10 @@ export default function AiConsultPage() {
     setElapsedSeconds(0);
     setErrorMessage('');
     setMaskWarning('');
+    setMaskChoiceRequired(false);
+    setIsManualSelectionOpen(false);
+    manualSelectionRectRef.current = null;
+    setManualSelectionRect(null);
     setSaveError('');
     setSaveToast('');
     setDownloadFailed(false);
@@ -547,6 +831,10 @@ export default function AiConsultPage() {
     setPhotoPath('');
     setErrorMessage('');
     setMaskWarning('');
+    setMaskChoiceRequired(false);
+    setIsManualSelectionOpen(false);
+    manualSelectionRectRef.current = null;
+    setManualSelectionRect(null);
     setSaveError('');
     setSaveToast('');
     setDownloadFailed(false);
@@ -563,7 +851,7 @@ export default function AiConsultPage() {
     handleFile(event.dataTransfer.files?.[0]);
   }
 
-  async function generateAll() {
+  async function generateAll(options = {}) {
     if (!authorized || !imageFile || isGenerating) return;
 
     setErrorMessage('');
@@ -584,13 +872,55 @@ export default function AiConsultPage() {
 
     try {
       const supabase = createClient();
+      let maskImageUrl = null;
+      if (options.manualSelection) {
+        const maskBlob = await createManualHairMask(
+          imageFile,
+          options.manualSelection,
+          t('hairDesign.errorManualMask'),
+        );
+        const maskFileName = `mask-manual-${Date.now()}.png`;
+        const { data: uploadedMask, error: maskUploadError } =
+          await supabase.storage
+            .from('customer-photos')
+            .upload(maskFileName, maskBlob, {
+              contentType: 'image/png',
+              upsert: false,
+            });
+        if (maskUploadError || !uploadedMask?.path) {
+          throw new Error(t('hairDesign.errorUpload'));
+        }
+        const { data: maskPublicUrlData } = supabase.storage
+          .from('customer-photos')
+          .getPublicUrl(uploadedMask.path);
+        if (!maskPublicUrlData?.publicUrl) {
+          throw new Error(t('hairDesign.errorUpload'));
+        }
+        maskImageUrl = maskPublicUrlData.publicUrl;
+      } else if (!options.generateWithoutMask) {
+        maskImageUrl = await buildMask(
+          imageFile,
+          supabase,
+          t('hairDesign.maskRecognitionFailed'),
+          setMaskWarning,
+        );
+        if (!maskImageUrl) {
+          setMaskChoiceRequired(true);
+          return;
+        }
+      }
+
+      setMaskChoiceRequired(false);
+      setIsManualSelectionOpen(false);
+      manualSelectionRectRef.current = null;
+      setManualSelectionRect(null);
+      setMaskWarning('');
       const { publicUrl, path } = await uploadOriginalPhoto(
         supabase,
         imageFile,
         t('hairDesign.errorUpload'),
       );
       setPhotoPath(path);
-      const maskImageUrl = await buildMask(imageFile, supabase, setMaskWarning);
 
       async function submitStyle(style) {
         const preferenceFragments = Object.entries(preferences)
@@ -1002,8 +1332,10 @@ export default function AiConsultPage() {
           ) : null}
           <button
             type="button"
-            onClick={generateAll}
-            disabled={!authorized || !imageFile || isGenerating}
+            onClick={() => generateAll()}
+            disabled={
+              !authorized || !imageFile || isGenerating || maskChoiceRequired
+            }
             className="rounded-lg bg-stone-900 px-4 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isGenerating
@@ -1020,7 +1352,78 @@ export default function AiConsultPage() {
             {errorMessage}
           </p>
         ) : null}
-        {maskWarning ? (
+        {maskChoiceRequired ? (
+          <div
+            className="mt-4 rounded-lg border border-stone-300 bg-stone-50 p-4"
+            role="status"
+          >
+            <p className="mb-3 text-sm font-medium text-stone-800">
+              {maskWarning || t('hairDesign.maskRecognitionFailed')}
+            </p>
+            {isManualSelectionOpen ? (
+              <div>
+                <p className="mb-3 text-sm text-stone-700">
+                  {t('hairDesign.maskManualHint')}
+                </p>
+                <canvas
+                  ref={manualCanvasRef}
+                  aria-label={t('hairDesign.maskManualHint')}
+                  onPointerDown={handleManualPointerDown}
+                  onPointerMove={handleManualPointerMove}
+                  onPointerUp={handleManualPointerUp}
+                  onPointerCancel={handleManualPointerUp}
+                  className="block h-auto w-full touch-none rounded-lg bg-stone-100"
+                />
+                <div className="mt-3 flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={redrawManualSelection}
+                    disabled={isGenerating}
+                    className="rounded-lg border border-stone-300 px-4 py-2 text-sm text-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {t('hairDesign.maskRedraw')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      generateAll({ manualSelection: manualSelectionRect })
+                    }
+                    disabled={
+                      !manualSelectionRect ||
+                      !isManualCanvasReady ||
+                      isGenerating
+                    }
+                    className="rounded-lg bg-stone-900 px-4 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {t('hairDesign.maskConfirmSelection')}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErrorMessage('');
+                    setIsManualSelectionOpen(true);
+                  }}
+                  disabled={isGenerating}
+                  className="rounded-lg bg-stone-900 px-4 py-2 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {t('hairDesign.maskManualSelect')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => generateAll({ generateWithoutMask: true })}
+                  disabled={isGenerating}
+                  className="rounded-lg border border-stone-400 px-4 py-2 text-sm text-stone-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {t('hairDesign.maskDirectGenerate')}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : maskWarning ? (
           <p
             className="mt-3 rounded-lg border border-stone-300 bg-stone-50 p-3 text-sm text-stone-700"
             role="status"

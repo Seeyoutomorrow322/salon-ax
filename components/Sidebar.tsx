@@ -42,11 +42,15 @@ export function Sidebar() {
         {menuItems.map((item) => (
           <a
             key={item.key}
-            href={item.href}
-            className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm transition hover:bg-stone-100 ${
-              item.status === 'unimplemented'
-                ? 'text-stone-500 hover:text-stone-800'
-                : 'text-stone-700 hover:text-stone-950'
+            href={item.status === 'unimplemented' ? undefined : item.href}
+            aria-disabled={item.status === 'unimplemented'}
+            tabIndex={item.status === 'unimplemented' ? -1 : undefined}
+            className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm transition ${
+              item.status === 'implemented'
+                ? 'text-stone-800 hover:bg-stone-100 hover:text-stone-950'
+                : item.status === 'partial'
+                  ? 'text-stone-600 hover:bg-stone-100'
+                  : 'pointer-events-none text-stone-400'
             }`}
           >
             <span className="flex items-center gap-2">
@@ -76,10 +80,10 @@ export function Sidebar() {
             <span
               className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] ${
                 item.status === 'implemented'
-                  ? 'bg-emerald-50 text-emerald-700'
+                  ? 'bg-stone-200 text-stone-700'
                   : item.status === 'partial'
-                    ? 'bg-amber-50 text-amber-800'
-                    : 'bg-stone-100 text-stone-500'
+                    ? 'bg-stone-100 text-stone-500'
+                    : 'bg-stone-50 text-stone-400'
               }`}
             >
               {statusLabels[item.status]}
